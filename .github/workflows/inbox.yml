@@ -1,0 +1,36 @@
+name: Inbox worker
+
+# Tests the e-mail inbox Worker on PRs and deploys it to Cloudflare on main.
+on:
+  push:
+    branches: [main]
+    paths: ["Server/inbox/**", ".github/workflows/inbox.yml"]
+  pull_request:
+    paths: ["Server/inbox/**", ".github/workflows/inbox.yml"]
+  workflow_dispatch:
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Server/inbox
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - name: Deploy
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN is not set, skipping deploy."
+            exit 0
+          fi
+          npx wrangler deploy

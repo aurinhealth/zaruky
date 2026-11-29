@@ -20,10 +20,17 @@ struct PrivacyView: View {
         List {
             point("lock.icloud.fill", .blue,
                   L("Data jsou jen u tebe", "Your data stays with you", "Deine Daten bleiben bei dir"),
-                  L("Účtenky, fotky a poznámky se ukládají v tomto zařízení a v tvém soukromém iCloudu. Nemáme k nim přístup a nemáme žádné vlastní servery.", "Receipts, photos and notes are stored on this device and in your private iCloud. We can't access them and run no servers of our own.", "Belege, Fotos und Notizen werden auf diesem Gerät und in deiner privaten iCloud gespeichert. Wir haben keinen Zugriff darauf und betreiben keine eigenen Server."))
+                  InboxService.isAvailable
+                    ? L("Účtenky, fotky a poznámky se ukládají v tomto zařízení a v tvém soukromém iCloudu. Nemáme k nim přístup.", "Receipts, photos and notes are stored on this device and in your private iCloud. We can't access them.", "Belege, Fotos und Notizen werden auf diesem Gerät und in deiner privaten iCloud gespeichert. Wir haben keinen Zugriff darauf.")
+                    : L("Účtenky, fotky a poznámky se ukládají v tomto zařízení a v tvém soukromém iCloudu. Nemáme k nim přístup a nemáme žádné vlastní servery.", "Receipts, photos and notes are stored on this device and in your private iCloud. We can't access them and run no servers of our own.", "Belege, Fotos und Notizen werden auf diesem Gerät und in deiner privaten iCloud gespeichert. Wir haben keinen Zugriff darauf und betreiben keine eigenen Server."))
             point("text.viewfinder", .green,
                   L("Čtení účtenek v telefonu", "Receipts are read on the phone", "Belege werden auf dem iPhone gelesen"),
                   L("Text z účtenky čte telefon sám (Apple Vision a Apple Intelligence). Nic se nikam neposílá.", "The phone reads the receipt itself (Apple Vision and Apple Intelligence). Nothing is sent anywhere.", "Das iPhone liest den Beleg selbst (Apple Vision und Apple Intelligence). Nichts wird irgendwohin gesendet."))
+            if InboxService.isAvailable {
+                point("envelope.fill", .teal,
+                      L("Účtenky z e-mailu", "Receipts from e-mail", "Belege aus E-Mail"),
+                      L("Jen když si zapneš přidávání e-mailem: přeposlaný e-mail přijme náš server (Cloudflare), vybere z něj účtenku a podrží ji jen do stažení do appky, nejdéle 30 dní. Pak se smaže. Nic dalšího z e-mailu neukládáme.", "Only if you use adding by e-mail: our server (Cloudflare) receives the forwarded e-mail, takes out the receipt and keeps it only until the app downloads it, at most 30 days. Then it's deleted. Nothing else from the e-mail is kept.", "Nur wenn du das Hinzufügen per E-Mail nutzt: Unser Server (Cloudflare) empfängt die weitergeleitete E-Mail, nimmt den Beleg heraus und behält ihn nur, bis die App ihn lädt, höchstens 30 Tage. Dann wird er gelöscht. Sonst wird nichts aus der E-Mail gespeichert."))
+            }
             point("chart.bar.xaxis", .orange,
                   L("Žádné sledování", "No tracking", "Kein Tracking"),
                   L("Appka nepoužívá analytiku, reklamy ani sledování. Nesbíráme žádné osobní údaje.", "The app has no analytics, ads or tracking. We collect no personal data.", "Die App hat keine Analyse, keine Werbung und kein Tracking. Wir sammeln keine persönlichen Daten."))
