@@ -30,6 +30,7 @@ struct SettingsView: View {
                 unlockSection
                 remindersSection
                 defaultsSection
+                if InboxService.isAvailable { emailSection }
                 dataSection
                 aboutSection
             }
@@ -256,6 +257,28 @@ struct SettingsView: View {
             Text(L("Nové účtenky", "New receipts", "Neue Belege"))
         } footer: {
             Text(L("Použije se u nově přidaných účtenek, u každé to jde změnit. V EU platí na nové zboží zákonná záruka 24 měsíců.", "Used for new receipts, and you can change it on each one. In the EU, new goods have a 24-month legal warranty.", "Gilt für neue Belege und lässt sich bei jedem ändern. In der EU gilt für neue Ware eine gesetzliche Gewährleistung von 24 Monaten."))
+        }
+    }
+
+    // MARK: E-mail
+
+    private var emailSection: some View {
+        Section {
+            NavigationLink {
+                EmailInboxView(inSheet: false)
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("Přidávání e-mailem", "Add by e-mail", "Per E-Mail hinzufügen"))
+                        Text(InboxService.address ?? L("Přeposílej faktury z e-shopů na svou adresu", "Forward invoices from online shops to your address", "Leite Rechnungen von Onlineshops an deine Adresse weiter"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                } icon: {
+                    SettingsIcon(symbol: "envelope.fill", color: .teal)
+                }
+            }
         }
     }
 

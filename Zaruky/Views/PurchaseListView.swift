@@ -35,6 +35,11 @@ struct PurchaseListView: View {
     @State private var showPaywall = false
     @State private var showSettings = false
     @State private var showDemoViewer = false
+    @State private var showEmailInbox = false
+    /// "2 receipts added from e-mail" after forwarded receipts came in.
+    @State private var emailNote: String?
+    /// Some forwarded receipts didn't fit in the free version; the alert offers the unlock.
+    @State private var emailOverLimit = false
     @State private var showExpired = true
     /// "Remind you before the warranty ends?" after the first saved receipt.
     @State private var askReminders = false
@@ -166,8 +171,20 @@ struct PurchaseListView: View {
         .fullScreenCover(isPresented: $showDemoViewer) {
             ReceiptImageViewer(image: DemoMode.sampleInvoice)
         }
-        .sheet(isPresented: $showSettings) {
+        .sheet(isPresented: $showSettings, onDismiss: { Task { await importFromEmail() } }) {
             SettingsView()
+        }
+        .sheet(isPresented: $showEmailInbox, onDismiss: { Task { await importFromEmail() } }) {
+            EmailInboxView()
+        }
+        .alert(L("Účtenky z e-mailu", "Receipts from e-mail", "Belege aus E-Mail"),
+               isPresented: Binding(get: { emailNote != nil }, set: { if !$0 { emailNote = nil } })) {
+            if emailOverLimit && !store.isUnlocked {
+                Button(L("Odemknout", "Unlock", "Freischalten")) { showPaywall = true }
+            }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(emailNote ?? "")
         }
         .alert(editingFolder == nil ? L("Nová složka", "New folder", "Neuer Ordner") : L("Přejmenovat složku", "Rename folder", "Ordner umbenennen"),
                isPresented: $showFolderEditor) {
@@ -198,8 +215,14 @@ struct PurchaseListView: View {
         .task(id: purchases.count) { await NotificationService.sync(with: purchases) }
         .onChange(of: widgetSignature, initial: true) { _, _ in WidgetBridge.update(with: purchases) }
         .task { openDemoScreen() }
+        .task { await importFromEmail() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await NotificationService.sync(with: purchases) } }
+            if phase == .active {
+                Task {
+                    await NotificationService.sync(with: purchases)
+                    await importFromEmail()
+                }
+            }
             if phase == .background { WidgetBridge.update(with: purchases) }
         }
         .onChange(of: folders.map(\.id)) { _, ids in
@@ -370,6 +393,9 @@ struct PurchaseListView: View {
             Button { start(.scan) } label: { Label(L("Naskenovat", "Scan", "Scannen"), systemImage: "doc.viewfinder") }
             Button { start(.photo) } label: { Label(L("Vybrat z Fotek", "Choose from Photos", "Aus Fotos wählen"), systemImage: "photo") }
             Button { start(.files) } label: { Label(L("Nahrát ze Souborů", "Import from Files", "Aus Dateien importieren"), systemImage: "folder") }
+            if InboxService.isAvailable {
+                Button { showEmailInbox = true } label: { Label(L("Přeposlat e-mailem", "Forward by e-mail", "Per E-Mail weiterleiten"), systemImage: "envelope") }
+            }
             Button { start(.manual) } label: { Label(L("Zadat ručně", "Enter manually", "Manuell eingeben"), systemImage: "square.and.pencil") }
             Divider()
             Button { startNewFolder() } label: { Label(L("Nová složka", "New folder", "Neuer Ordner"), systemImage: "folder.badge.plus") }
@@ -430,6 +456,33 @@ struct PurchaseListView: View {
         formContext = FormContext(image: accepted[0].image, text: accepted[0].text)
     }
 
+    // MARK: E-mail
+
+    /// Adds receipts forwarded to the user's address. Runs on launch, when the app comes
+    /// back to the foreground, and after the address screen closes.
+    private func importFromEmail() async {
+        guard InboxService.isSetUp, formContext == nil else { return }
+        let room = store.isUnlocked ? nil : max(PurchaseStore.freeLimit - purchases.count, 0)
+        let outcome = await EmailImporter.run(context: modelContext, folders: folders, room: room)
+        var notes: [String] = []
+        if !outcome.added.isEmpty {
+            let names = outcome.added.prefix(3).map(\.productName).joined(separator: ", ")
+            notes.append(L("Přidáno: \(names). Zkontroluj prosím údaje.", "Added: \(names). Please check the details.", "Hinzugefügt: \(names). Bitte prüf die Angaben."))
+        }
+        if outcome.failed > 0 {
+            notes.append(L("\(AppFormat.receipts(outcome.failed)) se nepodařilo otevřít.", "Couldn't open \(AppFormat.receipts(outcome.failed)).", "\(AppFormat.receipts(outcome.failed)) ließen sich nicht öffnen."))
+        }
+        if outcome.waiting > 0 {
+            notes.append(L("Čeká ještě: \(AppFormat.receipts(outcome.waiting)). Verze zdarma je plná.", "Still waiting: \(AppFormat.receipts(outcome.waiting)). The free version is full.", "Noch wartend: \(AppFormat.receipts(outcome.waiting)). Die Gratisversion ist voll."))
+        }
+        guard !notes.isEmpty else { return }
+        emailOverLimit = outcome.waiting > 0
+        if outcome.added.count == 1, outcome.failed == 0, outcome.waiting == 0, path.isEmpty {
+            path = [outcome.added[0]]
+        }
+        emailNote = notes.joined(separator: " ")
+    }
+
     private func formClosed() {
         if importQueue.isEmpty {
             Task { await offerReminders() }
@@ -478,6 +531,7 @@ struct PurchaseListView: View {
             }
         case "paywall": showPaywall = true
         case "settings": showSettings = true
+        case "email": showEmailInbox = true
         case "viewer": showDemoViewer = true
         case "form": formContext = FormContext(image: nil)
         case "scan": formContext = FormContext(image: DemoMode.sampleReceipt)

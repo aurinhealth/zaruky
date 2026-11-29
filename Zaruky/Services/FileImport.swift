@@ -26,13 +26,18 @@ enum FileImport {
             return fromPDF(pdf)
         }
         guard let data = try? Data(contentsOf: url) else { return nil }
+        return load(data)
+    }
+
+    /// A PDF or picture that arrived as bytes, e.g. a receipt forwarded by e-mail.
+    static func load(_ data: Data) -> ImportedReceipt? {
         if let pdf = PDFDocument(data: data), pdf.pageCount > 0 {
             return fromPDF(pdf)
         }
         return UIImage(data: data).map { ImportedReceipt(image: $0, text: nil) }
     }
 
-    private static func fromPDF(_ pdf: PDFDocument) -> ImportedReceipt? {
+    static func fromPDF(_ pdf: PDFDocument) -> ImportedReceipt? {
         let count = min(pdf.pageCount, maxPages)
         let pages = (0..<count).compactMap { pdf.page(at: $0) }
         guard !pages.isEmpty else { return nil }
