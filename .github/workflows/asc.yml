@@ -1,0 +1,29 @@
+name: App Store Connect
+
+# Runs .github/scripts/asc_review.py with the App Store Connect API key (same secrets as TestFlight).
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: report, delete or submit
+        required: true
+        default: report
+
+jobs:
+  asc:
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          KEY="$RUNNER_TEMP/AuthKey.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          grep -q "BEGIN PRIVATE KEY" "$KEY" || printf '%s' "$ASC_KEY_P8" | base64 --decode > "$KEY"
+          export ASC_KEY_PATH="$KEY"
+          python3 .github/scripts/asc_review.py "${{ inputs.mode }}"
+          rm -f "$KEY"
