@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import PhotosUI
+import StoreKit
 import VisionKit
 
 /// What the add/edit form is opened with.
@@ -18,6 +19,8 @@ struct PurchaseListView: View {
     private var showsFreeLimit: Bool { !store.isUnlocked && !DemoMode.isOn }
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.requestReview) private var requestReview
+    @AppStorage("didAskReview") private var didAskReview = false
     @Query(sort: \Purchase.purchaseDate, order: .reverse) private var purchases: [Purchase]
     @Query(sort: \Folder.createdAt) private var folderQuery: [Folder]
 
@@ -432,10 +435,21 @@ struct PurchaseListView: View {
 
     private func formClosed() {
         if importQueue.isEmpty {
-            Task { await offerReminders() }
+            Task {
+                await offerReminders()
+                await offerReview()
+            }
         } else {
             showNextImport()
         }
+    }
+
+    /// Invites a native App Store rating once the user has saved at least 3 receipts.
+    private func offerReview() async {
+        guard !DemoMode.isOn, !didAskReview, !askReminders, purchases.count >= 3 else { return }
+        try? await Task.sleep(for: .milliseconds(600))
+        didAskReview = true
+        requestReview()
     }
 
     /// Asks about reminders once the first receipt is saved, instead of at first launch:
