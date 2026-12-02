@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Checks and fixes the App Store metadata of version 1.0 through the App Store Connect API.
 
-  asc_review.py report   lists screenshots, texts that mention a price, and review state
-  asc_review.py delete   deletes the paywall screenshot (file name contains "paywall") in every language
-  asc_review.py submit   resubmits the open review submission
+  asc_review.py report         lists screenshots, texts that mention a price, and review state
+  asc_review.py delete         deletes the paywall screenshot (file name contains "paywall") in every language
+  asc_review.py submit         resubmits the open review submission
+  asc_review.py marketing-url  sets marketingUrl to https://warrantyguard.pages.dev in every localization
 
 Needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH, like asc_capability.py.
 """
@@ -94,5 +95,25 @@ def submit():
     print("submitted", sid, res["data"]["attributes"])
 
 
+def marketing_url():
+    url = "https://warrantyguard.pages.dev"
+    locs = call("GET", f"/v1/appStoreVersions/{VERSION}/appStoreVersionLocalizations?limit=50")["data"]
+    updated = 0
+    for loc in locs:
+        locale = loc["attributes"]["locale"]
+        if loc["attributes"].get("marketingUrl") == url:
+            print("ok     ", locale, "(already set)")
+            continue
+        res = call("PATCH", f"/v1/appStoreVersionLocalizations/{loc['id']}",
+                   {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"],
+                             "attributes": {"marketingUrl": url}}})
+        if "error" in res:
+            print("FAILED ", locale)
+        else:
+            print("updated", locale, "->", url)
+            updated += 1
+    print("localizations updated:", updated)
+
+
 if __name__ == "__main__":
-    {"report": report, "delete": delete, "submit": submit}[sys.argv[1]]()
+    {"report": report, "delete": delete, "submit": submit, "marketing-url": marketing_url}[sys.argv[1]]()

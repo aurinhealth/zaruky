@@ -567,7 +567,9 @@ struct SummaryCard: View {
                 Text(L("Pod zárukou máš", "Under warranty", "Mit Garantie"))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.white)
-                Text(AppFormat.price(protectedValue, currency: currency))
+                Text(DemoMode.hidePrices
+                     ? "\(active.count) \(L("záruk", "warranties", "Garantien"))"
+                     : AppFormat.price(protectedValue, currency: currency))
                     .font(.largeTitle.bold())
                     .fontDesign(.rounded)
                     .foregroundStyle(.white)

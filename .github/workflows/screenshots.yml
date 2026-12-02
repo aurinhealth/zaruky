@@ -6,6 +6,11 @@ name: Screenshots
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      no_prices:
+        description: Hide product prices in demo screenshots (Guideline 2.3.7 backup)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -79,17 +84,19 @@ jobs:
               fr) echo fr_FR;; es) echo es_ES;; it) echo it_IT;; pt) echo pt_BR;; nl) echo nl_NL;;
             esac
           }
+          EXTRA_ARGS=""
+          if [ "${{ inputs.no_prices }}" = "true" ]; then EXTRA_ARGS="-demoNoPrices"; fi
           for lang in cs en de sk pl fr es it pt nl; do
             for screen in list detail scan folder form paywall settings viewer empty; do
               xcrun simctl terminate "$UDID" cz.zaruky.app 2>/dev/null || true
-              xcrun simctl launch "$UDID" cz.zaruky.app -demo -demoScreen "$screen" \
+              xcrun simctl launch "$UDID" cz.zaruky.app -demo $EXTRA_ARGS -demoScreen "$screen" \
                 -AppleLanguages "($lang)" -AppleLocale "$(locale_for $lang)"
               sleep 6
               xcrun simctl io "$UDID" screenshot "shots/${lang}-${screen}.png"
             done
             xcrun simctl ui "$UDID" appearance dark
             xcrun simctl terminate "$UDID" cz.zaruky.app 2>/dev/null || true
-            xcrun simctl launch "$UDID" cz.zaruky.app -demo -demoScreen list -AppleLanguages "($lang)" -AppleLocale "$(locale_for $lang)"
+            xcrun simctl launch "$UDID" cz.zaruky.app -demo $EXTRA_ARGS -demoScreen list -AppleLanguages "($lang)" -AppleLocale "$(locale_for $lang)"
             sleep 6
             xcrun simctl io "$UDID" screenshot "shots/${lang}-list-dark.png"
             xcrun simctl ui "$UDID" appearance light

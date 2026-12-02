@@ -174,8 +174,10 @@ struct PurchaseDetailView: View {
             infoRow(L("Záruka do", "Warranty until", "Garantie bis"), AppFormat.date(purchase.warrantyEndDate), symbol: "calendar.badge.checkmark")
             Divider().padding(.leading, 52)
             infoRow(L("Délka záruky", "Warranty length", "Garantiedauer"), AppFormat.warrantyLength(months: purchase.warrantyMonths), symbol: "shield.lefthalf.filled")
-            Divider().padding(.leading, 52)
-            infoRow(L("Cena", "Price", "Preis"), AppFormat.price(purchase.price, currency: purchase.currencyCode), symbol: "creditcard")
+            if !DemoMode.hidePrices {
+                Divider().padding(.leading, 52)
+                infoRow(L("Cena", "Price", "Preis"), AppFormat.price(purchase.price, currency: purchase.currencyCode), symbol: "creditcard")
+            }
             if !purchase.serialNumber.isEmpty {
                 Divider().padding(.leading, 52)
                 serialRow

@@ -4,9 +4,11 @@ import UIKit
 
 /// Launch arguments used by CI to take App Store style screenshots in the simulator:
 /// `-demo` opens an in-memory store with sample receipts (nothing touches iCloud or
-/// notifications), `-demoScreen detail|paywall|form|scan|folder|settings|viewer|empty` opens that screen.
+/// notifications), `-demoScreen detail|paywall|form|scan|folder|settings|viewer|empty` opens that screen,
+/// and `-demoNoPrices` hides product prices in demo screenshots (Guideline 2.3.7 backup).
 enum DemoMode {
     static let isOn = ProcessInfo.processInfo.arguments.contains("-demo")
+    static let hidePrices = isOn && ProcessInfo.processInfo.arguments.contains("-demoNoPrices")
 
     static var screen: String? {
         let args = ProcessInfo.processInfo.arguments
@@ -48,7 +50,7 @@ enum DemoMode {
         for (name, store, date, price, months, folder) in items {
             let converted = demo.rate == 1 ? price : (price / demo.rate).rounded() - 0.01
             let p = Purchase(productName: name, storeName: demo.stores[store], purchaseDate: date,
-                             price: converted, warrantyMonths: months, folder: folder)
+                             price: hidePrices ? nil : converted, warrantyMonths: months, folder: folder)
             p.currencyCode = demo.currency
             context.insert(p)
             if name.hasPrefix("Sony") {
@@ -178,7 +180,7 @@ enum DemoMode {
         draft.productName = "Apple Watch Series 10"
         draft.storeName = demo.stores[0]
         draft.purchaseDate = Calendar.current.date(byAdding: .day, value: -1, to: Date())
-        draft.price = demo.rate == 1 ? 10_990 : (10_990 / demo.rate).rounded() - 0.01
+        draft.price = hidePrices ? nil : (demo.rate == 1 ? 10_990 : (10_990 / demo.rate).rounded() - 0.01)
         draft.warrantyMonths = 24
         return draft
     }
@@ -186,7 +188,7 @@ enum DemoMode {
     /// A shop receipt photo for the `scan` screenshot.
     static var sampleReceipt: UIImage {
         let demo = DemoData.current
-        let price = AppFormat.price(scanDraft.price, currency: demo.currency)
+        let price = hidePrices ? nil : AppFormat.price(scanDraft.price, currency: demo.currency)
         let date = AppFormat.date(scanDraft.purchaseDate ?? Date())
         let size = CGSize(width: 1200, height: 700)
         let format = UIGraphicsImageRendererFormat()
@@ -204,7 +206,9 @@ enum DemoMode {
             let ink: [NSAttributedString.Key: Any] = [.font: mono, .foregroundColor: UIColor(white: 0.15, alpha: 1)]
             NSAttributedString(string: demo.stores[0].uppercased(), attributes: [.font: bold, .foregroundColor: UIColor.black])
                 .draw(at: CGPoint(x: 370, y: 80))
-            let lines = [date, "", "Apple Watch Series 10", "S/N  H4KXP2Q9LM", "", String(repeating: "-", count: 30), "\(price)", "", "24 M"]
+            var lines = [date, "", "Apple Watch Series 10", "S/N  H4KXP2Q9LM", "", String(repeating: "-", count: 30)]
+            if let price { lines.append(price) }
+            lines.append(contentsOf: ["", "24 M"])
             for (i, line) in lines.enumerated() {
                 NSAttributedString(string: line, attributes: ink).draw(at: CGPoint(x: 370, y: 150 + CGFloat(i) * 40))
             }
