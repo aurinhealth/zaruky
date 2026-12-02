@@ -77,8 +77,16 @@ def submit():
     if not open_:
         sys.exit("no open review submission: " + str([r["attributes"] for r in subs]))
     sid = open_[0]["id"]
-    for it in call("GET", f"/v1/reviewSubmissions/{sid}/items")["data"]:
-        print("item", it["id"], it["attributes"])
+    items = call("GET", f"/v1/reviewSubmissions/{sid}/items?include=appStoreVersion")
+    for it in items["data"]:
+        rel = (it.get("relationships", {}).get("appStoreVersion", {}).get("data") or {})
+        print("item", it["id"], it["attributes"], "version:", rel.get("id"))
+        # A rejected item must be marked resolved (what "Update Review" does in the web UI)
+        # before the submission can be sent again.
+        if it["attributes"]["state"] in ("REJECTED", "UNRESOLVED"):
+            res = call("PATCH", f"/v1/reviewSubmissionItems/{it['id']}",
+                       {"data": {"type": "reviewSubmissionItems", "id": it["id"], "attributes": {"resolved": True}}})
+            print("  resolved ->", res.get("data", {}).get("attributes", res))
     res = call("PATCH", f"/v1/reviewSubmissions/{sid}",
                {"data": {"type": "reviewSubmissions", "id": sid, "attributes": {"submitted": True}}})
     if "error" in res:
