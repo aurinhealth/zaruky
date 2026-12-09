@@ -5,6 +5,11 @@
   asc_review.py delete         deletes the paywall screenshot (file name contains "paywall") in every language
   asc_review.py submit         resubmits the open review submission
   asc_review.py marketing-url  sets marketingUrl to https://warrantyguard.pages.dev in every localization
+  asc_review.py iap-pricing    read only: lifetime IAP state, its price schedule, lowest price points, offer codes
+  asc_review.py promo-plan     read only: prints the price schedule that sells the lifetime unlock for PROMO_PRICE
+                               (CZK, default 0) from PROMO_START (YYYY-MM-DD) for PROMO_DAYS days, then 129 Kč again
+  asc_review.py promo-apply    sends that schedule to App Store Connect (only with Petr's OK on the date)
+  asc_review.py promo-cancel   puts back the plain schedule: 129 Kč in CZE, other countries equalized
 
 Needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH, like asc_capability.py.
 """
@@ -115,5 +120,106 @@ def marketing_url():
     print("localizations updated:", updated)
 
 
+IAP = "6840056288"
+
+
+def iap_pricing():
+    """Read only. Shows what a one-day promo of the lifetime unlock can use."""
+    v = call("GET", f"/v1/appStoreVersions/{VERSION}")["data"]["attributes"]
+    print("version", v["versionString"], v.get("appStoreState"))
+    iap = call("GET", f"/v2/inAppPurchases/{IAP}")
+    print("iap", json.dumps(iap.get("data", {}).get("attributes", iap))[:600])
+    sched = call("GET", f"/v2/inAppPurchases/{IAP}/iapPriceSchedule?include=baseTerritory,manualPrices,automaticPrices")
+    print("schedule", json.dumps(sched.get("data", sched))[:400])
+    for inc in sched.get("included", [])[:20]:
+        print("  ", inc["type"], inc["id"][:60], json.dumps(inc.get("attributes", {}))[:200],
+              json.dumps(inc.get("relationships", {}).get("territory", {}).get("data")))
+    for terr in ("USA", "DEU", "GBR", "POL"):
+        res = call("GET", f"/v1/inAppPurchasePriceSchedules/{IAP}/automaticPrices?filter[territory]={terr}"
+                          "&include=inAppPurchasePricePoint&limit=10")
+        pts = {i["id"]: i["attributes"].get("customerPrice") for i in res.get("included", [])}
+        for pr in res.get("data", []):
+            pp = pr["relationships"]["inAppPurchasePricePoint"]["data"]["id"]
+            print(terr, pts.get(pp), "from", pr["attributes"].get("startDate"), "to", pr["attributes"].get("endDate"))
+    for terr in ("CZE", "USA", "DEU"):
+        pts = call("GET", f"/v2/inAppPurchases/{IAP}/pricePoints?filter[territory]={terr}&limit=8")
+        print(terr, "lowest price points:",
+              [(p["attributes"].get("customerPrice"), p["attributes"].get("proceeds")) for p in pts.get("data", [])])
+    for path in (f"/v2/inAppPurchases/{IAP}/offerCodes", f"/v2/inAppPurchases/{IAP}/promotedPurchase"):
+        res = call("GET", path)
+        print(path, json.dumps(res.get("data", res))[:600])
+
+
+BASE_PRICE = "129.0"   # CZK, the normal price of the lifetime unlock
+
+
+def cze_point(customer_price):
+    url = f"/v2/inAppPurchases/{IAP}/pricePoints?filter[territory]=CZE&limit=200"
+    while url:
+        res = call("GET", url)
+        for p in res.get("data", []):
+            if p["attributes"]["customerPrice"] == customer_price:
+                return p["id"]
+        nxt = res.get("links", {}).get("next")
+        url = nxt.replace("https://api.appstoreconnect.apple.com", "") if nxt else None
+    sys.exit(f"no CZE price point {customer_price}")
+
+
+def schedule_body(periods):
+    """periods: list of (customer price in CZK, startDate or None, endDate or None)."""
+    refs, included = [], []
+    for i, (price, start, end) in enumerate(periods):
+        ref = "${price%d}" % i
+        refs.append({"type": "inAppPurchasePrices", "id": ref})
+        included.append({"type": "inAppPurchasePrices", "id": ref,
+                         "attributes": {"startDate": start, "endDate": end},
+                         "relationships": {"inAppPurchasePricePoint": {"data": {
+                             "type": "inAppPurchasePricePoints", "id": cze_point(price)}}}})
+    return {"data": {"type": "inAppPurchasePriceSchedules", "relationships": {
+                "inAppPurchase": {"data": {"type": "inAppPurchases", "id": IAP}},
+                "baseTerritory": {"data": {"type": "territories", "id": "CZE"}},
+                "manualPrices": {"data": refs}}},
+            "included": included}
+
+
+def promo_periods():
+    import datetime, os
+    start = datetime.date.fromisoformat(os.environ["PROMO_START"])
+    days = int(os.environ.get("PROMO_DAYS") or 2)
+    end = start + datetime.timedelta(days=days)
+    if start <= datetime.date.today():
+        sys.exit("PROMO_START must be in the future")
+    # Apple switches prices at local midnight per country. Other countries follow CZE by equalization.
+    promo_price = os.environ.get("PROMO_PRICE") or "0.0"   # CZK customer price, e.g. "32.0" for 75 % off
+    return [(BASE_PRICE, None, start.isoformat()), (promo_price, start.isoformat(), end.isoformat()),
+            (BASE_PRICE, end.isoformat(), None)]
+
+
+def promo(apply):
+    periods = promo_periods()
+    for price, start, end in periods:
+        print(f"CZE {price} CZK  from {start or 'now'}  to {end or 'open end'}")
+    body = schedule_body(periods)
+    print(json.dumps(body, indent=1))
+    if not apply:
+        print("dry run, nothing sent")
+        return
+    res = call("POST", "/v1/inAppPurchasePriceSchedules", body)
+    if "error" in res:
+        sys.exit(1)
+    print("price schedule saved")
+    iap_pricing()
+
+
+def promo_cancel():
+    res = call("POST", "/v1/inAppPurchasePriceSchedules", schedule_body([(BASE_PRICE, None, None)]))
+    if "error" in res:
+        sys.exit(1)
+    print("price schedule reset to 129 CZK")
+    iap_pricing()
+
+
 if __name__ == "__main__":
-    {"report": report, "delete": delete, "submit": submit, "marketing-url": marketing_url}[sys.argv[1]]()
+    {"report": report, "delete": delete, "submit": submit, "marketing-url": marketing_url,
+     "iap-pricing": iap_pricing, "promo-plan": lambda: promo(False), "promo-apply": lambda: promo(True),
+     "promo-cancel": promo_cancel}[sys.argv[1]]()

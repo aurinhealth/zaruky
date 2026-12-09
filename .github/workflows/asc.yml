@@ -5,13 +5,25 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: report, delete, submit or marketing-url
+        description: report, delete, submit, marketing-url, iap-pricing, promo-plan, promo-apply or promo-cancel
         required: true
         default: report
+      promo_start:
+        description: promo-* only, first free day (YYYY-MM-DD)
+        required: false
+      promo_days:
+        description: promo-* only, number of free days
+        required: false
+        default: "2"
+      promo_price:
+        description: promo-* only, CZK price during the promo (0 = free, 32 = 75 % off)
+        required: false
+        default: "0.0"
 
 jobs:
   asc:
-    runs-on: xcode-27
+    # Only Python + openssl, so it does not wait for the self-hosted Xcode runner.
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -20,6 +32,9 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          PROMO_START: ${{ inputs.promo_start }}
+          PROMO_DAYS: ${{ inputs.promo_days }}
+          PROMO_PRICE: ${{ inputs.promo_price }}
         run: |
           KEY="$RUNNER_TEMP/AuthKey.p8"
           printf '%s\n' "$ASC_KEY_P8" > "$KEY"
