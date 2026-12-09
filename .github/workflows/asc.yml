@@ -15,6 +15,10 @@ on:
         description: promo-* only, number of free days
         required: false
         default: "2"
+      promo_price:
+        description: promo-* only, CZK price during the promo (0 = free, 32 = 75 % off)
+        required: false
+        default: "0.0"
 
 jobs:
   asc:
@@ -29,6 +33,7 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           PROMO_START: ${{ inputs.promo_start }}
           PROMO_DAYS: ${{ inputs.promo_days }}
+          PROMO_PRICE: ${{ inputs.promo_price }}
         run: |
           KEY="$RUNNER_TEMP/AuthKey.p8"
           printf '%s\n' "$ASC_KEY_P8" > "$KEY"

@@ -6,8 +6,8 @@
   asc_review.py submit         resubmits the open review submission
   asc_review.py marketing-url  sets marketingUrl to https://warrantyguard.pages.dev in every localization
   asc_review.py iap-pricing    read only: lifetime IAP state, its price schedule, lowest price points, offer codes
-  asc_review.py promo-plan     read only: prints the price schedule that makes the lifetime unlock free
-                               from PROMO_START (YYYY-MM-DD) for PROMO_DAYS days, then 129 Kč again
+  asc_review.py promo-plan     read only: prints the price schedule that sells the lifetime unlock for PROMO_PRICE
+                               (CZK, default 0) from PROMO_START (YYYY-MM-DD) for PROMO_DAYS days, then 129 Kč again
   asc_review.py promo-apply    sends that schedule to App Store Connect (only with Petr's OK on the date)
   asc_review.py promo-cancel   puts back the plain schedule: 129 Kč in CZE, other countries equalized
 
@@ -183,7 +183,8 @@ def promo_periods():
     if start <= datetime.date.today():
         sys.exit("PROMO_START must be in the future")
     # Apple switches prices at local midnight per country. Other countries follow CZE by equalization.
-    return [(BASE_PRICE, None, start.isoformat()), ("0.0", start.isoformat(), end.isoformat()),
+    promo_price = os.environ.get("PROMO_PRICE") or "0.0"   # CZK customer price, e.g. "32.0" for 75 % off
+    return [(BASE_PRICE, None, start.isoformat()), (promo_price, start.isoformat(), end.isoformat()),
             (BASE_PRICE, end.isoformat(), None)]
 
 
