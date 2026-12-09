@@ -5,6 +5,7 @@
   asc_review.py delete         deletes the paywall screenshot (file name contains "paywall") in every language
   asc_review.py submit         resubmits the open review submission
   asc_review.py marketing-url  sets marketingUrl to https://warrantyguard.pages.dev in every localization
+  asc_review.py iap-pricing    read only: lifetime IAP state, its price schedule, lowest price points, offer codes
 
 Needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH, like asc_capability.py.
 """
@@ -115,5 +116,29 @@ def marketing_url():
     print("localizations updated:", updated)
 
 
+IAP = "6840056288"
+
+
+def iap_pricing():
+    """Read only. Shows what a one-day promo of the lifetime unlock can use."""
+    v = call("GET", f"/v1/appStoreVersions/{VERSION}")["data"]["attributes"]
+    print("version", v["versionString"], v.get("appStoreState"))
+    iap = call("GET", f"/v2/inAppPurchases/{IAP}")
+    print("iap", json.dumps(iap.get("data", {}).get("attributes", iap))[:600])
+    sched = call("GET", f"/v2/inAppPurchases/{IAP}/iapPriceSchedule?include=baseTerritory,manualPrices,automaticPrices")
+    print("schedule", json.dumps(sched.get("data", sched))[:400])
+    for inc in sched.get("included", [])[:20]:
+        print("  ", inc["type"], inc["id"][:60], json.dumps(inc.get("attributes", {}))[:200],
+              json.dumps(inc.get("relationships", {}).get("territory", {}).get("data")))
+    for terr in ("CZE", "USA", "DEU"):
+        pts = call("GET", f"/v2/inAppPurchases/{IAP}/pricePoints?filter[territory]={terr}&limit=8")
+        print(terr, "lowest price points:",
+              [(p["attributes"].get("customerPrice"), p["attributes"].get("proceeds")) for p in pts.get("data", [])])
+    for path in (f"/v2/inAppPurchases/{IAP}/offerCodes", f"/v2/inAppPurchases/{IAP}/promotedPurchase"):
+        res = call("GET", path)
+        print(path, json.dumps(res.get("data", res))[:600])
+
+
 if __name__ == "__main__":
-    {"report": report, "delete": delete, "submit": submit, "marketing-url": marketing_url}[sys.argv[1]]()
+    {"report": report, "delete": delete, "submit": submit, "marketing-url": marketing_url,
+     "iap-pricing": iap_pricing}[sys.argv[1]]()

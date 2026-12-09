@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: report, delete, submit or marketing-url
+        description: report, delete, submit, marketing-url or iap-pricing
         required: true
         default: report
 
