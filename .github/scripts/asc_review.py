@@ -6,6 +6,10 @@
   asc_review.py submit         resubmits the open review submission
   asc_review.py marketing-url  sets marketingUrl to https://warrantyguard.pages.dev in every localization
   asc_review.py iap-pricing    read only: lifetime IAP state, its price schedule, lowest price points, offer codes
+  asc_review.py promo-plan     read only: prints the price schedule that makes the lifetime unlock free
+                               from PROMO_START (YYYY-MM-DD) for PROMO_DAYS days, then 129 Kč again
+  asc_review.py promo-apply    sends that schedule to App Store Connect (only with Petr's OK on the date)
+  asc_review.py promo-cancel   puts back the plain schedule: 129 Kč in CZE, other countries equalized
 
 Needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH, like asc_capability.py.
 """
@@ -139,6 +143,75 @@ def iap_pricing():
         print(path, json.dumps(res.get("data", res))[:600])
 
 
+BASE_PRICE = "129.0"   # CZK, the normal price of the lifetime unlock
+
+
+def cze_point(customer_price):
+    url = f"/v2/inAppPurchases/{IAP}/pricePoints?filter[territory]=CZE&limit=200"
+    while url:
+        res = call("GET", url)
+        for p in res.get("data", []):
+            if p["attributes"]["customerPrice"] == customer_price:
+                return p["id"]
+        nxt = res.get("links", {}).get("next")
+        url = nxt.replace("https://api.appstoreconnect.apple.com", "") if nxt else None
+    sys.exit(f"no CZE price point {customer_price}")
+
+
+def schedule_body(periods):
+    """periods: list of (customer price in CZK, startDate or None, endDate or None)."""
+    refs, included = [], []
+    for i, (price, start, end) in enumerate(periods):
+        ref = "${price%d}" % i
+        refs.append({"type": "inAppPurchasePrices", "id": ref})
+        included.append({"type": "inAppPurchasePrices", "id": ref,
+                         "attributes": {"startDate": start, "endDate": end},
+                         "relationships": {"inAppPurchasePricePoint": {"data": {
+                             "type": "inAppPurchasePricePoints", "id": cze_point(price)}}}})
+    return {"data": {"type": "inAppPurchasePriceSchedules", "relationships": {
+                "inAppPurchase": {"data": {"type": "inAppPurchases", "id": IAP}},
+                "baseTerritory": {"data": {"type": "territories", "id": "CZE"}},
+                "manualPrices": {"data": refs}}},
+            "included": included}
+
+
+def promo_periods():
+    import datetime, os
+    start = datetime.date.fromisoformat(os.environ["PROMO_START"])
+    days = int(os.environ.get("PROMO_DAYS") or 2)
+    end = start + datetime.timedelta(days=days)
+    if start <= datetime.date.today():
+        sys.exit("PROMO_START must be in the future")
+    # Apple switches prices at local midnight per country. Other countries follow CZE by equalization.
+    return [(BASE_PRICE, None, start.isoformat()), ("0.0", start.isoformat(), end.isoformat()),
+            (BASE_PRICE, end.isoformat(), None)]
+
+
+def promo(apply):
+    periods = promo_periods()
+    for price, start, end in periods:
+        print(f"CZE {price} CZK  from {start or 'now'}  to {end or 'open end'}")
+    body = schedule_body(periods)
+    print(json.dumps(body, indent=1))
+    if not apply:
+        print("dry run, nothing sent")
+        return
+    res = call("POST", "/v1/inAppPurchasePriceSchedules", body)
+    if "error" in res:
+        sys.exit(1)
+    print("price schedule saved")
+    iap_pricing()
+
+
+def promo_cancel():
+    res = call("POST", "/v1/inAppPurchasePriceSchedules", schedule_body([(BASE_PRICE, None, None)]))
+    if "error" in res:
+        sys.exit(1)
+    print("price schedule reset to 129 CZK")
+    iap_pricing()
+
+
 if __name__ == "__main__":
     {"report": report, "delete": delete, "submit": submit, "marketing-url": marketing_url,
-     "iap-pricing": iap_pricing}[sys.argv[1]]()
+     "iap-pricing": iap_pricing, "promo-plan": lambda: promo(False), "promo-apply": lambda: promo(True),
+     "promo-cancel": promo_cancel}[sys.argv[1]]()
