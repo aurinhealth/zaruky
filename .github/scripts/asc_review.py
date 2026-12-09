@@ -134,6 +134,13 @@ def iap_pricing():
     for inc in sched.get("included", [])[:20]:
         print("  ", inc["type"], inc["id"][:60], json.dumps(inc.get("attributes", {}))[:200],
               json.dumps(inc.get("relationships", {}).get("territory", {}).get("data")))
+    for terr in ("USA", "DEU", "GBR", "POL"):
+        res = call("GET", f"/v1/inAppPurchasePriceSchedules/{IAP}/automaticPrices?filter[territory]={terr}"
+                          "&include=inAppPurchasePricePoint&limit=10")
+        pts = {i["id"]: i["attributes"].get("customerPrice") for i in res.get("included", [])}
+        for pr in res.get("data", []):
+            pp = pr["relationships"]["inAppPurchasePricePoint"]["data"]["id"]
+            print(terr, pts.get(pp), "from", pr["attributes"].get("startDate"), "to", pr["attributes"].get("endDate"))
     for terr in ("CZE", "USA", "DEU"):
         pts = call("GET", f"/v2/inAppPurchases/{IAP}/pricePoints?filter[territory]={terr}&limit=8")
         print(terr, "lowest price points:",
