@@ -22,7 +22,8 @@ on:
 
 jobs:
   asc:
-    runs-on: xcode-27
+    # Only Python + openssl, so it does not wait for the self-hosted Xcode runner.
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
