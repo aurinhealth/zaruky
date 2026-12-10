@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: report, delete, submit or marketing-url
+        description: report, delete, submit, marketing-url, ppo-report, ppo-create, ppo-submit or ppo-start
         required: true
         default: report
 
@@ -25,5 +25,8 @@ jobs:
           printf '%s\n' "$ASC_KEY_P8" > "$KEY"
           grep -q "BEGIN PRIVATE KEY" "$KEY" || printf '%s' "$ASC_KEY_P8" | base64 --decode > "$KEY"
           export ASC_KEY_PATH="$KEY"
-          python3 .github/scripts/asc_review.py "${{ inputs.mode }}"
+          case "${{ inputs.mode }}" in
+            ppo-*) python3 .github/scripts/asc_ppo.py "${{ inputs.mode }}" ;;
+            *) python3 .github/scripts/asc_review.py "${{ inputs.mode }}" ;;
+          esac
           rm -f "$KEY"
