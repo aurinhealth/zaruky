@@ -1,19 +1,19 @@
 # Claude + Gemini ve vývoji Hlídače záruk
 
 Claude dělá práci (kód, PR, App Store, TikTok). Gemini je druhý, nezávislý pár očí: nezná řešení,
-takže najde i to, co autor nečekal. Claude Gemini ovládá sám (GitHub aplikace + Petrův Chrome),
-Petr nic nekopíruje. Nic navíc se neplatí (Gemini Code Assist zdarma, zbytek v Google AI Pro).
+takže najde i to, co autor nečekal. Claude Gemini ovládá sám v Petrově Chromu,
+Petr nic nekopíruje. Nic navíc se neplatí (vše v Petrově Google AI Pro).
 
-## 1. Každý PR: revize Gemini Code Assist na GitHubu
+## 1. Každý PR: revize Gemini v Petrově Chromu
 
-- Google aplikace na GitHubu. Při otevření PR sama napíše shrnutí a revizi s nálezy podle
-  závažnosti (Critical, High, Medium). Znovu se spustí komentářem `/gemini review`.
-- Nastavení: `.gemini/config.yaml`, pravidla revize: `.gemini/styleguide.md` (jen chyby, které uživatel
-  uvidí nebo které uloží špatná data; soukromí, SwiftData + CloudKit, data záruk, připomínky, paywall,
-  10 jazyků).
+- Bezplatnou GitHub aplikaci Gemini Code Assist Google 17. 7. 2026 vypnul; zbyla jen verze pro
+  Google Cloud s platebním účtem. Petr 10. 12. 2026 zvolil revizi přes Gemini v Chromu (zdarma).
+- Claude dá Gemini (Deeper analysis – 4 Neon) diff PR a pravidla z `.gemini/styleguide.md`
+  (jen chyby, které uživatel uvidí nebo které uloží špatná data). Gemini vrátí nálezy podle
+  závažnosti (Critical, High, Medium) se scénářem.
 - **PR se nesloučí, dokud každý nález Critical nebo High není opravený, nebo dokud nezávislá kontrola
-  (Sonnet) nepotvrdí, že to chyba není.** Důvod Claude napíše do odpovědi pod komentář.
-- Limit verze pro jednotlivce je 33 PR denně, Záruky jich mají pár týdně.
+  (Sonnet) nepotvrdí, že to chyba není.** Výsledek je v popisu PR v sekci „Code review“.
+- Když Petrův PC nejede, revize počká a Claude to napíše do PR.
 
 ## 2. Nová funkce nebo oprava: Gemini napíše testy dřív, než je kód hotový
 
@@ -44,8 +44,8 @@ Petr nic nekopíruje. Nic navíc se neplatí (Gemini Code Assist zdarma, zbytek 
 
 | Nástroj | K čemu | Kdy ne |
 |---|---|---|
-| **Gemini Code Assist** (GitHub) | revize každého PR | – |
-| **Gemini aplikace, 4 Neon** | testy naslepo (bod 2), okrajové případy buildu (bod 3); kontrola snímků z workflow Screenshots proti textům v App Storu; **kontrola překladů** do 7 jazyků z `Translations/` rodilým okem (Claude dá anglický originál a kontext obrazovky) | 4 Carbon chce Ultra, nepotřebujeme |
+| **Gemini Code Assist** (GitHub) | nepoužíváme: bezplatná verze skončila 7/2026, placená chce Google Cloud | – |
+| **Gemini aplikace, 4 Neon** | revize PR (bod 1), testy naslepo (bod 2), okrajové případy buildu (bod 3); kontrola snímků z workflow Screenshots proti textům v App Storu; **kontrola překladů** do 7 jazyků z `Translations/` rodilým okem (Claude dá anglický originál a kontext obrazovky) | 4 Carbon chce Ultra, nepotřebujeme |
 | **Nano Banana** | **testovací účtenky**: fotky papírových účtenek se známými údaji (obchod, datum, cena, měna, záruka, S/N) z různých zemí, zmačkané, vybledlé termopapíry, šero, šikmo. Další krok: sada v `ZarukyTests/Fixtures/receipts/` + `expected.json` → měříme, kolik polí appka přečte správně, a hlídáme to při změně promptu nebo pravidel. Dál obrázky na TikTok a mockupy do App Storu (místo Figmy). | – |
 | **Veo** (Flow) | jen marketing: krátká videa na TikTok a App Preview. Ve vývoji ne. | test appky |
 | **Antigravity** (IDE) | jen když Petr programuje sám. Claude ho neovládá, body 1–3 jdou bez něj. Na Windows stejně nespustí iOS simulátor. | – |
@@ -60,7 +60,6 @@ Petr nic nekopíruje. Nic navíc se neplatí (Gemini Code Assist zdarma, zbytek 
 
 ## Omezení
 
-- Body 2 a 3 a testovací účtenky potřebují zapnutý Petrův PC s Chromem. Když je vypnutý,
-  běží aspoň bod 1 a Claude to v PR napíše.
+- Všechno potřebuje zapnutý Petrův PC s Chromem. Když je vypnutý, práce počká a Claude to v PR napíše.
 - Gemini v Chromu občas odpoví „encountered an error“: Claude pošle jeden prompt po druhém, ne paralelně.
 - Nic veřejného (příspěvek, cena, App Store) se neodešle bez Petrova OK.
