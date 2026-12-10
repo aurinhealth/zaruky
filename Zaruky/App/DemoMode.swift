@@ -201,7 +201,10 @@ enum DemoMode {
             var draft = ReceiptDraft(usedAI: true)
             draft.productName = story.heroItem.name
             draft.storeName = story.heroItem.store
-            draft.purchaseDate = Calendar.current.date(byAdding: .day, value: -1, to: Date())
+            // Same date as the seeded hero, so the receipt photo matches "Bought" on the detail screen.
+            let cal = Calendar.current
+            let d = cal.date(byAdding: .month, value: -story.heroItem.months, to: Date()) ?? Date()
+            draft.purchaseDate = cal.date(byAdding: .day, value: -story.heroItem.days, to: d)
             draft.price = hidePrices ? nil : story.heroItem.price
             draft.warrantyMonths = story.heroItem.warrantyMonths
             draft.currencyCode = "USD"
