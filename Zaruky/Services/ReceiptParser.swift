@@ -198,10 +198,11 @@ enum ReceiptParser {
         ("GBP", [#"\bGBP\b"#, "£"]),
         ("PLN", [#"\bPLN\b"#, #"\bzł\b"#]),
         ("CHF", [#"\bCHF\b"#]),
-        // "Ft" only as written in Hungary, not "6 ft" of cable.
+        // "Ft" only as written in Hungary, not "6 ft" of cable. "lei" only after an amount or in capitals:
+        // the Italian "per lei 50ml" is not Romanian lei.
         ("HUF", [#"\bHUF\b"#, #"(?-i)\b(?:Ft|FT)\b"#]),
         ("SEK", [#"\bSEK\b"#]), ("NOK", [#"\bNOK\b"#]), ("DKK", [#"\bDKK\b"#]),
-        ("RON", [#"\bRON\b"#, #"\d\s*lei\b"#, #"\blei\s*:?\s*\d"#, #"(?-i)\bLEI\b"#]), ("BGN", [#"\bBGN\b"#, #"\bлв\b"#]),
+        ("RON", [#"\bRON\b"#, #"\d\s*lei\b"#, #"(?-i)\bLEI\b"#]), ("BGN", [#"\bBGN\b"#, #"\bлв\b"#]),
         ("CAD", [#"\bCAD\b"#]), ("AUD", [#"\bAUD\b"#]), ("JPY", [#"\bJPY\b"#, "¥"]),
     ]
 
