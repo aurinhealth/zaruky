@@ -88,11 +88,27 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         SKIP_INSTALL: YES
         CODE_SIGN_STYLE: Automatic
+  # Unit tests, run by the Build workflow. Scenarios come from Gemini (docs/ai-team.md).
+  ZarukyTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ZarukyTests
+    dependencies:
+      - target: Zaruky
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cz.zaruky.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
 schemes:
   Zaruky:
     build:
       targets:
         Zaruky: all
+    test:
+      targets:
+        - ZarukyTests
     run:
       config: Debug
       storeKitConfiguration: Config/Products.storekit

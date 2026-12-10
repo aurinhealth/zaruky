@@ -146,23 +146,46 @@ enum ReceiptParser {
             var comps = DateComponents()
             comps.day = c.day; comps.month = c.month; comps.year = c.year
             if (1...31).contains(c.day), (1...12).contains(c.month), (2000...2100).contains(c.year),
-               let date = Calendar.current.date(from: comps), date <= Date() {
+               let date = Calendar.current.date(from: comps), date <= Date(),
+               // 31.02. would roll over to 3 March: a date that doesn't exist is an OCR misread.
+               Calendar.current.component(.day, from: date) == c.day,
+               Calendar.current.component(.month, from: date) == c.month {
                 return date
             }
         }
         return nil
     }
 
+    private static let totalKeywords = ["celkem", "k úhradě", "k uhrade", "total", "suma", "zaplaceno",
+                    "summe", "gesamt", "insgesamt", "endsumme", "rechnungssumme", "bruttosumme", "zu zahlen",
+                    "celkom", "na úhradu", "na uhradu", "razem", "do zapłaty", "do zaplaty",
+                    "montant", "à payer", "a payer", "importe", "a pagar", "totale", "totaal", "te betalen"]
+
+    /// A total line that says the tax is included is the amount paid.
+    private static let taxIncluded = #"(?:\bv[čc]\.|\bv[čc]etn|\bvr[áa]tane|\bincl|\binkl|\bttc\b|\bcon iva|\bz vat|\bbrutto)"#
+    /// A total line before tax ("Celkem bez DPH", "Netto") or of the tax itself ("Total TVA").
+    private static let taxOrNet = #"(?:\bbez\b|\bz[áa]klad|\bnetto|\bexcl|\bohne\b|\bhors\b|\bsin\b|\bsenza\b|\bsem\b|\bzonder\b|\bprzed\b|\bdph\b|\bvat\b|\btva\b|\bmwst\b|\biva\b|\bbtw\b|\btax\b|\bust\b|\bptu\b)"#
+    /// A count of items ("Total items: 3"), when the line's number has no decimals.
+    private static let itemWords = #"(?:\bitems?\b|\bartikel|\bpolo[žz]k|\bpozycj|\barticles?\b|\bart[íi]culos?\b|\barticoli\b|\bartigos?\b|\bks\b|\bstk\b|\bpcs\b)"#
+
+    /// The amount on the first total line. A keyword counts only at the start of a word, so
+    /// "Subtotal", "Zwischensumme" or the Italian "consuma" don't. Net, tax and item-count lines are
+    /// passed over while a line with the amount paid exists.
     private static func totalPrice(in lines: [String]) -> Double? {
-        let keywords = ["celkem", "k úhradě", "k uhrade", "total", "suma", "zaplaceno",
-                        "summe", "gesamt", "zu zahlen",
-                        "celkom", "na úhradu", "na uhradu", "razem", "do zapłaty", "do zaplaty",
-                        "montant", "à payer", "a payer", "importe", "a pagar", "totale", "totaal", "te betalen"]
-        for line in lines {
-            let lower = line.lowercased()
-            if keywords.contains(where: { lower.contains($0) }), let value = lastNumber(in: line) {
-                return value
-            }
+        let pattern = #"(?<!\p{L})(?:"# + totalKeywords.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|") + ")"
+        func has(_ pattern: String, _ line: String) -> Bool {
+            line.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+        let totals = lines.filter { has(pattern, $0) }
+        let paid = totals.filter { line in
+            if has(taxIncluded, line) { return true }
+            if has(taxOrNet, line) { return false }
+            if has(itemWords, line), let value = lastNumber(in: line), value == value.rounded(),
+               line.range(of: #"\d[.,]\d{1,2}(?!\d)"#, options: .regularExpression) == nil { return false }
+            return true
+        }
+        for line in paid + totals {
+            if let value = lastNumber(in: line) { return value }
         }
         return nil
     }
@@ -170,14 +193,15 @@ enum ReceiptParser {
     /// Currency marks per ISO code. Codes are matched as whole words; symbols anywhere.
     private static let currencyMarks: [(code: String, patterns: [String])] = [
         ("CZK", [#"\bCZK\b"#, #"\bK[čc]\b"#]),
-        ("EUR", [#"\bEUR\b"#, "€", #"\b(?:euro|eura|eur|eiro)\b"#]),
+        ("EUR", [#"\bEUR\b"#, "€", #"\b(?:euro|eura|eiro)\b"#]),
         ("USD", [#"\bUSD\b"#, #"\$"#]),
         ("GBP", [#"\bGBP\b"#, "£"]),
         ("PLN", [#"\bPLN\b"#, #"\bzł\b"#]),
         ("CHF", [#"\bCHF\b"#]),
-        ("HUF", [#"\bHUF\b"#, #"\bFt\b"#]),
+        // "Ft" only as written in Hungary, not "6 ft" of cable.
+        ("HUF", [#"\bHUF\b"#, #"(?-i)\b(?:Ft|FT)\b"#]),
         ("SEK", [#"\bSEK\b"#]), ("NOK", [#"\bNOK\b"#]), ("DKK", [#"\bDKK\b"#]),
-        ("RON", [#"\bRON\b"#, #"\blei\b"#]), ("BGN", [#"\bBGN\b"#, #"\bлв\b"#]),
+        ("RON", [#"\bRON\b"#, #"\d\s*lei\b"#, #"\blei\s*:?\s*\d"#, #"(?-i)\bLEI\b"#]), ("BGN", [#"\bBGN\b"#, #"\bлв\b"#]),
         ("CAD", [#"\bCAD\b"#]), ("AUD", [#"\bAUD\b"#]), ("JPY", [#"\bJPY\b"#, "¥"]),
     ]
 
@@ -209,13 +233,17 @@ enum ReceiptParser {
     }
 
     private static func lastNumber(in line: String) -> Double? {
-        let pattern = #"(\d{1,3}(?:[  ]\d{3})*|\d+)(?:[.,](\d{1,2}))?"#
+        // Thousands grouped by a space, a dot or a comma ("12 490,00", "1.299,99", "1,299.99"), or
+        // not grouped at all ("1299.00"). A group needs exactly 3 digits, so "12.99" stays decimal.
+        let pattern = #"(?<!\d)(\d{1,3}(?:[  .,]\d{3})+|\d+)(?:[.,](\d{1,2}))?(?!\d)"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
         let ns = line as NSString
         guard let match = regex.matches(in: line, range: NSRange(location: 0, length: ns.length)).last else { return nil }
         let whole = ns.substring(with: match.range(at: 1))
             .replacingOccurrences(of: " ", with: "")
             .replacingOccurrences(of: "\u{00A0}", with: "")
+            .replacingOccurrences(of: ".", with: "")
+            .replacingOccurrences(of: ",", with: "")
         var number = whole
         if match.range(at: 2).location != NSNotFound {
             number += "." + ns.substring(with: match.range(at: 2))
@@ -235,7 +263,7 @@ enum ReceiptParser {
     }
 
     /// Units after a number: months or years in the app's languages.
-    private static let unit = #"(měsíc\w*|mesic\w*|mesiac\w*|miesi\w*|meses|mesi|mese|mês|mois|maand\w*|měs\.?|mes\.?|m\.|let|lata|lat|roky|rok\w*|years?|yrs?|months?|mo\.?|monat\w*|mon\.?|jahr\w*|j\.|jaar|ans?|ann[io]|años?|anos?)"#
+    private static let unit = #"(měsíc\w*|mesic\w*|mesiac\w*|miesi\w*|mies\.?|meses|mesi|mese|mês|mois|maand\w*|měs\.?|mes\.?|m\.|let|lata|lat|roky|rok\w*|years?|yrs?|months?|mo\.?|monat\w*|mon\.?|jahr\w*|j\.|jaar|ans?|ann[io]|años?|anos?)"#
 
     private static func months(_ n: Int, _ unit: String) -> Int {
         let u = unit.lowercased()
@@ -250,7 +278,7 @@ enum ReceiptParser {
     /// since a receipt often lists the legal warranty and the bought extension separately.
     static func warranty(in text: String) -> (months: Int, extended: Bool)? {
         let word = #"(?:záruk|zaruk|garan|gwarancj|gewährleist|gewahrleist|warrant)\w*"#
-        let extensionWord = #"(?:prodlouž|prodlouz|rozšíř|rozsir|predĺž|predlz|rozšír|przedłuż|przedluz|rozszerz|extended|extra|verlänger|verlanger|erweitert|verleng|uitgebreid)\w*"#
+        let extensionWord = #"(?:prodlouž|prodlouz|rozšíř|rozsir|predĺž|predlz|rozšír|przedłuż|przedluz|rozszerz|extended|extra|verlänger|verlanger|erweitert|verleng|uitgebreid|estendid|extendid|ampliad|prolongad|prolungat|estes|étendu|etendu|prolongé|prolonge)\w*"#
         var found: [Int] = []
 
         // Added on top: "+3 roky záruky", "prodloužená záruka o 3 roky", "extended warranty +2 years".
@@ -258,6 +286,8 @@ enum ReceiptParser {
             #"\+\s*(\d{1,2})\s*"# + unit + #"\s*(?:\w+\s+)?"# + word,
             extensionWord + #"\s+"# + word + #"\D{0,6}?(?:\+|\bo\b|\bby\b|\bum\b)\s*(\d{1,2})\s*"# + unit,
             word + #"\s*\+\s*(\d{1,2})\s*"# + unit,
+            // "Garantia estendida + 2 anos", "garanzia estesa +1 anno": the word comes first.
+            word + #"\s+"# + extensionWord + #"\D{0,6}?(?:\+|\bo\b|\bby\b|\bum\b)\s*(\d{1,2})\s*"# + unit,
         ]
         for pattern in added {
             for (n, u) in matches(pattern, in: text) {
