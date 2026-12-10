@@ -108,7 +108,7 @@ def create():
         print("already exists", exp["id"], exp["attributes"])
     else:
         exp = must(call("POST", "/v2/appStoreVersionExperiments", {"data": {"type": "appStoreVersionExperiments",
-            "attributes": {"name": NAME, "trafficProportion": TRAFFIC},
+            "attributes": {"name": NAME, "trafficProportion": TRAFFIC, "platform": "IOS"},
             "relationships": {"app": {"data": {"type": "apps", "id": APP}}}}}))["data"]
         print("created experiment", exp["id"])
     treatments = call("GET", f"/v2/appStoreVersionExperiments/{exp['id']}/appStoreVersionExperimentTreatments?limit=10").get("data", [])
