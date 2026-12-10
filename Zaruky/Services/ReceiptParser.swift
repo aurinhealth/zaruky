@@ -165,7 +165,7 @@ enum ReceiptParser {
     private static let taxIncluded = #"(?:\bv[čc]\.|\bv[čc]etn|\bvr[áa]tane|\bincl|\binkl|\bttc\b|\bcon iva|\bz vat|\bbrutto)"#
     /// A total line before tax ("Celkem bez DPH", "Netto") or of the tax itself ("Total TVA").
     private static let taxOrNet = #"(?:\bbez\b|\bz[áa]klad|\bnetto|\bexcl|\bohne\b|\bhors\b|\bsin\b|\bsenza\b|\bsem\b|\bzonder\b|\bprzed\b|\bdph\b|\bvat\b|\btva\b|\bmwst\b|\biva\b|\bbtw\b|\btax\b|\bust\b|\bptu\b)"#
-    /// A count of items ("Total items: 3"), when the line's number has no decimals.
+    /// A count of items ("Total items: 3"), when it is the line's only number.
     private static let itemWords = #"(?:\bitems?\b|\bartikel|\bpolo[žz]k|\bpozycj|\barticles?\b|\bart[íi]culos?\b|\barticoli\b|\bartigos?\b|\bks\b|\bstk\b|\bpcs\b)"#
 
     /// The amount on the first total line. A keyword counts only at the start of a word, so
@@ -180,8 +180,8 @@ enum ReceiptParser {
         let paid = totals.filter { line in
             if has(taxIncluded, line) { return true }
             if has(taxOrNet, line) { return false }
-            if has(itemWords, line), let value = lastNumber(in: line), value == value.rounded(),
-               line.range(of: #"\d[.,]\d{1,2}(?!\d)"#, options: .regularExpression) == nil { return false }
+            // "Total items: 3" holds only the count; "Celkem 3 ks 1 500 Kč" also holds the price.
+            if has(itemWords, line), numberCount(in: line) == 1 { return false }
             return true
         }
         for line in paid + totals {
@@ -232,10 +232,17 @@ enum ReceiptParser {
         return Locale.commonISOCurrencyCodes.contains(upper) ? upper : nil
     }
 
+    /// Thousands grouped by a space, a dot or a comma ("12 490,00", "1.299,99", "1,299.99"), or
+    /// not grouped at all ("1299.00"). A group needs exactly 3 digits, so "12.99" stays decimal.
+    private static let numberPattern = #"(?<!\d)(\d{1,3}(?:[  .,]\d{3})+|\d+)(?:[.,](\d{1,2}))?(?!\d)"#
+
+    private static func numberCount(in line: String) -> Int {
+        guard let regex = try? NSRegularExpression(pattern: numberPattern) else { return 0 }
+        return regex.numberOfMatches(in: line, range: NSRange(location: 0, length: (line as NSString).length))
+    }
+
     private static func lastNumber(in line: String) -> Double? {
-        // Thousands grouped by a space, a dot or a comma ("12 490,00", "1.299,99", "1,299.99"), or
-        // not grouped at all ("1299.00"). A group needs exactly 3 digits, so "12.99" stays decimal.
-        let pattern = #"(?<!\d)(\d{1,3}(?:[  .,]\d{3})+|\d+)(?:[.,](\d{1,2}))?(?!\d)"#
+        let pattern = numberPattern
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
         let ns = line as NSString
         guard let match = regex.matches(in: line, range: NSRange(location: 0, length: ns.length)).last else { return nil }

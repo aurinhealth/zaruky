@@ -361,5 +361,12 @@ final class ReceiptParserTests: XCTestCase {
         XCTAssertEqual(parse("MediaMarkt\nÖSSZESEN: 12990 FT").currencyCode, "HUF")
         XCTAssertEqual(parse("Altex\nTOTAL LEI 59,99").currencyCode, "RON")
     }
+
+    // MARK: - Found by Gemini reviewing this PR's diff
+
+    /// A whole-crown total with an item count is the price, not the cash handed over after it.
+    func testItemCountAndPriceOnOneLine() {
+        XCTAssertEqual(parse("Tesco\nCelkem 3 ks 1 500 Kč\nZaplaceno 2 000 Kč").price, 1500.0)
+    }
 }
 
