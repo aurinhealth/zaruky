@@ -129,8 +129,13 @@ def create():
                     "type": "appStoreVersionExperimentTreatments", "id": treatment["id"]}}}}}))["data"]
         sets = call("GET", f"/v1/appStoreVersionExperimentTreatmentLocalizations/{tl['id']}/appScreenshotSets?limit=10").get("data", [])
         s = next((x for x in sets if x["attributes"]["screenshotDisplayType"] == DISPLAY), None)
-        if s and call("GET", f"/v1/appScreenshotSets/{s['id']}/appScreenshots?limit=20").get("data"):
-            print("ok     ", locale, "(screenshots already there)")
+        existing = call("GET", f"/v1/appScreenshotSets/{s['id']}/appScreenshots?limit=20").get("data", []) if s else []
+        if existing:
+            # ASC copies the original page's screenshots into a new treatment: only put them in the test's order.
+            rank = lambda x: next((i for i, k in enumerate(ORDER) if k in (x["attributes"]["fileName"] or "")), 99)
+            ids = [{"type": "appScreenshots", "id": x["id"]} for x in sorted(existing, key=rank)]
+            must(call("PATCH", f"/v1/appScreenshotSets/{s['id']}/relationships/appScreenshots", {"data": ids}))
+            print("ordered", locale)
             continue
         if not s:
             s = must(call("POST", "/v1/appScreenshotSets", {"data": {"type": "appScreenshotSets",
