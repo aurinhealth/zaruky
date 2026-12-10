@@ -33,6 +33,8 @@ final class PurchaseStore {
     @ObservationIgnored private var updatesTask: Task<Void, Never>?
 
     init() {
+        // Demo screenshots: StoreKit would pop an Apple Account sign-in alert over the screen.
+        guard !DemoMode.isOn else { return }
         updatesTask = Task { [weak self] in
             for await result in Transaction.updates {
                 if case .verified(let transaction) = result {

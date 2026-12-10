@@ -487,7 +487,9 @@ struct PurchaseListView: View {
     private func openDemoScreen() {
         switch DemoMode.screen {
         case "detail":
-            if let first = purchases.first(where: { $0.status == .expiringSoon }) ?? purchases.first {
+            if let hero = DemoStory.current?.heroItem, let match = purchases.first(where: { $0.productName == hero.name }) {
+                path = [match]
+            } else if let first = purchases.first(where: { $0.status == .expiringSoon }) ?? purchases.first {
                 path = [first]
             }
         case "paywall": showPaywall = true
@@ -495,7 +497,9 @@ struct PurchaseListView: View {
         case "viewer": showDemoViewer = true
         case "form": formContext = FormContext(image: nil)
         case "scan": formContext = FormContext(image: DemoMode.sampleReceipt)
-        case "folder": filter = folders.first.map { .folder($0.id) } ?? .all
+        case "folder":
+            let storyFolder = DemoStory.current.flatMap { story in folders.first { $0.name == story.folders[0] } }
+            filter = (storyFolder ?? folders.first).map { .folder($0.id) } ?? .all
         default: break
         }
     }

@@ -32,6 +32,10 @@ enum DemoMode {
             let d = cal.date(byAdding: .month, value: -months, to: Date()) ?? Date()
             return cal.date(byAdding: .day, value: -days, to: d) ?? d
         }
+        if let story = DemoStory.current {
+            seed(context, story: story, ago: ago)
+            return
+        }
         let demo = DemoData.current
         let electronics = Folder(name: demo.folders.0)
         let home = Folder(name: demo.folders.1)
@@ -60,6 +64,24 @@ enum DemoMode {
                 card.purchase = p
             }
             if name.hasPrefix("iPhone") { p.serialNumber = "F2LXK9QWN1" }
+        }
+        try? context.save()
+    }
+
+    @MainActor
+    private static func seed(_ context: ModelContext, story: DemoStory, ago: (Int, Int) -> Date) {
+        let folders = story.folders.map { Folder(name: $0) }
+        folders.forEach { context.insert($0) }
+        for (i, item) in story.items.enumerated() {
+            let p = Purchase(productName: item.name, storeName: item.store, purchaseDate: ago(item.months, item.days),
+                             price: hidePrices ? nil : item.price, warrantyMonths: item.warrantyMonths,
+                             folder: item.folder.map { folders[$0] })
+            p.currencyCode = "USD"
+            if i == story.hero {
+                p.serialNumber = story.heroSerial
+                p.receiptImageData = sampleReceipt.jpegData(compressionQuality: 0.8)
+            }
+            context.insert(p)
         }
         try? context.save()
     }
@@ -175,6 +197,19 @@ enum DemoMode {
 
     /// What the receipt in `sampleReceipt` reads as, for the `scan` screenshot.
     static var scanDraft: ReceiptDraft {
+        if let story = DemoStory.current {
+            var draft = ReceiptDraft(usedAI: true)
+            draft.productName = story.heroItem.name
+            draft.storeName = story.heroItem.store
+            // Same date as the seeded hero, so the receipt photo matches "Bought" on the detail screen.
+            let cal = Calendar.current
+            let d = cal.date(byAdding: .month, value: -story.heroItem.months, to: Date()) ?? Date()
+            draft.purchaseDate = cal.date(byAdding: .day, value: -story.heroItem.days, to: d)
+            draft.price = hidePrices ? nil : story.heroItem.price
+            draft.warrantyMonths = story.heroItem.warrantyMonths
+            draft.currencyCode = "USD"
+            return draft
+        }
         let demo = DemoData.current
         var draft = ReceiptDraft(usedAI: true)
         draft.productName = "Apple Watch Series 10"
@@ -188,7 +223,13 @@ enum DemoMode {
     /// A shop receipt photo for the `scan` screenshot.
     static var sampleReceipt: UIImage {
         let demo = DemoData.current
-        let price = hidePrices ? nil : AppFormat.price(scanDraft.price, currency: demo.currency)
+        let story = DemoStory.current
+        let currency = story == nil ? demo.currency : "USD"
+        let storeName = scanDraft.storeName
+        let product = scanDraft.productName
+        let serial = story?.heroSerial ?? "H4KXP2Q9LM"
+        let warrantyLine = "\(scanDraft.warrantyMonths ?? 24) M"
+        let price = hidePrices ? nil : AppFormat.price(scanDraft.price, currency: currency)
         let date = AppFormat.date(scanDraft.purchaseDate ?? Date())
         let size = CGSize(width: 1200, height: 700)
         let format = UIGraphicsImageRendererFormat()
@@ -204,11 +245,11 @@ enum DemoMode {
             let mono = UIFont.monospacedSystemFont(ofSize: 26, weight: .regular)
             let bold = UIFont.monospacedSystemFont(ofSize: 34, weight: .bold)
             let ink: [NSAttributedString.Key: Any] = [.font: mono, .foregroundColor: UIColor(white: 0.15, alpha: 1)]
-            NSAttributedString(string: demo.stores[0].uppercased(), attributes: [.font: bold, .foregroundColor: UIColor.black])
+            NSAttributedString(string: storeName.uppercased(), attributes: [.font: bold, .foregroundColor: UIColor.black])
                 .draw(at: CGPoint(x: 370, y: 80))
-            var lines = [date, "", "Apple Watch Series 10", "S/N  H4KXP2Q9LM", "", String(repeating: "-", count: 30)]
+            var lines = [date, "", product, "S/N  \(serial)", "", String(repeating: "-", count: 30)]
             if let price { lines.append(price) }
-            lines.append(contentsOf: ["", "24 M"])
+            lines.append(contentsOf: ["", warrantyLine])
             for (i, line) in lines.enumerated() {
                 NSAttributedString(string: line, attributes: ink).draw(at: CGPoint(x: 370, y: 150 + CGFloat(i) * 40))
             }
