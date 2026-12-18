@@ -1,0 +1,17 @@
+# Receives receipts forwarded by e-mail and keeps them until the app downloads them.
+# Email Routing sends every address of the domain (catch-all) to this Worker.
+name = "zaruky-inbox"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+# The domain users forward to: <id>@MAIL_DOMAIN. Must match InboxService.domain in the app.
+MAIL_DOMAIN = "warrantyguard.com"
+
+[[r2_buckets]]
+binding = "INBOX"
+bucket_name = "zaruky-inbox"
+
+# The app's API. Needs the domain in this Cloudflare account.
+routes = [{ pattern = "inbox.warrantyguard.com", custom_domain = true }]
