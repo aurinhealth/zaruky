@@ -76,7 +76,7 @@ enum DemoMode {
             let p = Purchase(productName: item.name, storeName: item.store, purchaseDate: ago(item.months, item.days),
                              price: hidePrices ? nil : item.price, warrantyMonths: item.warrantyMonths,
                              folder: item.folder.map { folders[$0] })
-            p.currencyCode = "USD"
+            p.currencyCode = story.currency
             if i == story.hero {
                 p.serialNumber = story.heroSerial
                 p.receiptImageData = sampleReceipt.jpegData(compressionQuality: 0.8)
@@ -207,7 +207,7 @@ enum DemoMode {
             draft.purchaseDate = cal.date(byAdding: .day, value: -story.heroItem.days, to: d)
             draft.price = hidePrices ? nil : story.heroItem.price
             draft.warrantyMonths = story.heroItem.warrantyMonths
-            draft.currencyCode = "USD"
+            draft.currencyCode = story.currency
             return draft
         }
         let demo = DemoData.current
@@ -224,7 +224,7 @@ enum DemoMode {
     static var sampleReceipt: UIImage {
         let demo = DemoData.current
         let story = DemoStory.current
-        let currency = story == nil ? demo.currency : "USD"
+        let currency = story?.currency ?? demo.currency
         let storeName = scanDraft.storeName
         let product = scanDraft.productName
         let serial = story?.heroSerial ?? "H4KXP2Q9LM"

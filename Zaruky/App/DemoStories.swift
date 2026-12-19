@@ -1,7 +1,7 @@
 import Foundation
 
 /// Sample data sets for marketing slideshows (TikTok). Launch with `-demo -demoStory <id>`:
-/// the in-memory store is filled with the purchases of that story (English, US dollars),
+/// the in-memory store is filled with the purchases of that story (English; US dollars, or euros for `eu-` stories),
 /// `-demoScreen detail` opens the story's main product and `-demoScreen scan` shows its receipt.
 struct DemoStory {
     struct Item {
@@ -22,6 +22,8 @@ struct DemoStory {
     /// Index into `items` of the product the story is about.
     let hero: Int
     let heroSerial: String
+    /// Currency of the prices; "EUR" stories are for EU-targeted slideshows.
+    var currency = "USD"
 
     var heroItem: Item { items[hero] }
 
@@ -87,5 +89,21 @@ struct DemoStory {
             item("Kärcher pressure washer", "Lowe's", 14, 0, 329.00, 24),
             item("Weber gas grill", "Home Depot", 30, 0, 899.00, 120, 1),
         ], hero: 0, heroSerial: "DCD791-4471920"),
+        // EU versions (euros, European shops) for slideshows aimed at EU viewers.
+        DemoStory(id: "eu-resale", folders: ["Camera gear", "Electronics"], items: [
+            item("Sony A7 IV camera", "MediaMarkt", 15, 0, 2_499.00, 24),
+            item("Sony FE 24-70mm f/2.8 GM II", "Amazon", 15, 0, 2_299.00, 24),
+            item("DJI Mini 4 Pro", "Saturn", 8, 0, 959.00, 24),
+            item("Peak Design backpack", "Amazon", 14, 0, 299.95, 120),
+            item("iPad Air M3", "Apple Store", 5, 0, 699.00, 24, 1),
+        ], hero: 0, heroSerial: "5172839", currency: "EUR"),
+        DemoStory(id: "eu-newplace", folders: ["New apartment", "Electronics"], items: [
+            item("LG fridge freezer", "MediaMarkt", 11, 4, 1_299.00),
+            item("IKEA sofa", "IKEA", 11, 6, 899.00, 120),
+            item("Samsung 65\" TV", "Saturn", 23, 2, 899.00, 24, 1),
+            item("Bosch dishwasher", "MediaMarkt", 11, 3, 649.00),
+            item("Dyson V15 vacuum", "Amazon", 10, 20, 699.00),
+            item("Nespresso Vertuo", "Amazon", 9, 0, 179.00),
+        ], hero: 0, heroSerial: "GBB72PZ-71", currency: "EUR"),
     ]
 }
