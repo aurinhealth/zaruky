@@ -75,7 +75,7 @@ jobs:
             --cellularMode active --cellularBars 4 --wifiBars 3
           mkdir -p shots
           STORIES="newplace resale student baby gift garage"; LOC=en_US
-          if [ "$GITHUB_REF_NAME" = claude/project-thread-ycx298 ]; then STORIES="eu-resale eu-newplace"; LOC=en_IE; fi
+          if [ "$GITHUB_REF_NAME" = claude/project-thread-ycx298 ]; then STORIES="eu-resale eu-newplace eu-gift eu-home"; LOC=en_IE; fi
           for story in $STORIES; do
             for screen in list detail scan folder; do
               xcrun simctl terminate "$UDID" cz.zaruky.app 2>/dev/null || true

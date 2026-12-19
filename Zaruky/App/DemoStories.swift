@@ -105,5 +105,19 @@ struct DemoStory {
             item("Dyson V15 vacuum", "Amazon", 10, 20, 699.00),
             item("Nespresso Vertuo", "Amazon", 9, 0, 179.00),
         ], hero: 0, heroSerial: "GBB72PZ-71", currency: "EUR"),
+        DemoStory(id: "eu-gift", folders: ["Gifts 2026", "Home"], items: [
+            item("Apple AirPods 4", "Apple Store", 0, 6, 149.00),
+            item("Kindle Paperwhite", "Amazon", 0, 9, 169.99),
+            item("KitchenAid stand mixer", "MediaMarkt", 0, 11, 499.00),
+            item("Lego Botanical set", "Amazon", 0, 12, 59.99),
+            item("Philips air fryer", "Saturn", 2, 0, 149.00, 24, 1),
+        ], hero: 0, heroSerial: "H7KQ2M4XLP", currency: "EUR"),
+        DemoStory(id: "eu-home", folders: ["Home", "Kitchen"], items: [
+            item("Bosch washing machine", "MediaMarkt", 14, 0, 649.00),
+            item("Dyson V15 vacuum", "Amazon", 10, 20, 699.00),
+            item("Samsung 65\" TV", "Saturn", 20, 0, 899.00, 24),
+            item("De'Longhi coffee machine", "MediaMarkt", 8, 0, 449.00, 24, 1),
+            item("IKEA sofa", "IKEA", 16, 0, 899.00, 120),
+        ], hero: 0, heroSerial: "WGG14409BY-62", currency: "EUR"),
     ]
 }
