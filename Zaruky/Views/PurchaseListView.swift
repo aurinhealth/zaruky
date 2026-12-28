@@ -46,6 +46,8 @@ struct PurchaseListView: View {
     @State private var arrivingID: UUID?
     /// The receipt that has just arrived, highlighted for a moment.
     @State private var arrivedID: UUID?
+    /// A receipt was saved since the last chance to ask about reminders and a rating.
+    @State private var hasNewReceipt = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // Folder editing
@@ -462,9 +464,12 @@ struct PurchaseListView: View {
     private func showArrival() {
         guard let id = arrivingID else { return }
         // Cancelled forms never set the ID, but a save can still fail.
-        let isSaved = purchases.contains { $0.id == id }
+        let saved = purchases.first { $0.id == id }
+        if saved != nil { hasNewReceipt = true }
+        // A receipt already out of warranty would land in a folded section, out of sight.
+        if saved?.status == .expired { showExpired = true }
         withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.55, bounce: 0.25)) {
-            arrivedID = isSaved ? id : nil
+            arrivedID = saved == nil ? nil : id
             arrivingID = nil
         }
     }
@@ -474,7 +479,7 @@ struct PurchaseListView: View {
         guard let id = arrivedID else { return }
         try? await Task.sleep(for: .milliseconds(700))
         guard !Task.isCancelled else { return }
-        withAnimation(.snappy) { proxy.scrollTo(id) }
+        withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(id) }
         try? await Task.sleep(for: .milliseconds(900))
         guard !Task.isCancelled else { return }
         withAnimation(.easeOut(duration: 0.5)) { arrivedID = nil }
@@ -483,6 +488,9 @@ struct PurchaseListView: View {
     private func formClosed() {
         showArrival()
         if importQueue.isEmpty {
+            // Nothing to ask about after a cancelled form.
+            guard hasNewReceipt else { return }
+            hasNewReceipt = false
             Task {
                 await offerReminders()
                 await offerReview()
@@ -504,13 +512,13 @@ struct PurchaseListView: View {
     /// Asks about reminders once the first receipt is saved, instead of at first launch:
     /// by then it's clear what they're for, and iOS only shows its own prompt once.
     private func offerReminders() async {
-        guard !DemoMode.isOn, !purchases.isEmpty, AppSettings.remindersOn,
+        guard !DemoMode.isOn, reminderExample != nil, AppSettings.remindersOn,
               await NotificationService.notAskedYet() else { return }
         // After the new card has landed.
         try? await Task.sleep(for: .milliseconds(1500))
         // Busy with something else by now: ask after the next receipt instead.
         // Another form may have closed meanwhile, and its question been answered.
-        guard isListInFront, !purchases.isEmpty, AppSettings.remindersOn,
+        guard isListInFront, reminderExample != nil, AppSettings.remindersOn,
               await NotificationService.notAskedYet() else { return }
         askReminders = true
     }
@@ -641,6 +649,7 @@ struct SummaryCard: View {
     private var active: [Purchase] { purchases.filter { $0.status != .expired } }
     private var soon: [Purchase] { purchases.filter { $0.status == .expiringSoon } }
     @AppStorage(AppSettings.Key.currency) private var currency = AppSettings.defaultCurrency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Sums only receipts in the default currency, so different currencies are never added together.
     private var protectedValue: Double {
         active.filter { $0.currencyCode == currency }.compactMap(\.price).reduce(0, +)
@@ -658,7 +667,7 @@ struct SummaryCard: View {
                     .font(.largeTitle.bold())
                     .fontDesign(.rounded)
                     .foregroundStyle(.white)
-                    .contentTransition(.numericText(value: protectedValue))
+                    .contentTransition(reduceMotion ? .opacity : .numericText(value: protectedValue))
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
             }
@@ -693,7 +702,7 @@ struct SummaryCard: View {
         HStack(spacing: 6) {
             Image(systemName: symbol)
                 .foregroundStyle(highlight ? Theme.amber : .white)
-            Text("\(value)").fontWeight(.bold).contentTransition(.numericText(value: Double(value)))
+            Text("\(value)").fontWeight(.bold).contentTransition(reduceMotion ? .opacity : .numericText(value: Double(value)))
             Text(label)
         }
         .font(.subheadline)

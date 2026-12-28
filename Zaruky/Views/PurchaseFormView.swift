@@ -29,11 +29,11 @@ struct PurchaseFormView: View {
     @State private var notes = ""
     @State private var serialNumber = ""
     @State private var folder: Folder?
+    /// Saving waits until the receipt is read and its details are filled in, so none is lost.
     @State private var isReading = false
     @State private var readNote: String?
     @State private var didLoad = false
-    /// The details read from the receipt are being put in; saving waits, so none is lost.
-    @State private var isFilling = false
+    @State private var saveFailed = false
     /// The field that was just filled in from the receipt.
     @State private var filledField: FilledField?
 
@@ -183,8 +183,12 @@ struct PurchaseFormView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("Uložit", "Save", "Sichern")) { save() }
-                        .disabled(isFilling || productName.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(isReading || productName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
+            }
+            .alert(L("Účtenku se nepodařilo uložit. Zkus to prosím znovu.", "The receipt couldn't be saved. Please try again.", "Der Beleg konnte nicht gesichert werden. Bitte versuch es noch einmal."),
+                   isPresented: $saveFailed) {
+                Button("OK", role: .cancel) {}
             }
             .task {
                 guard !didLoad else { return }
@@ -270,7 +274,6 @@ struct PurchaseFormView: View {
 
     /// Puts the details in one after another, in the order they're listed, so it's clear what was read.
     private func fill(from draft: ReceiptDraft, untouched: (date: Date, currency: String, months: Int)) async {
-        isFilling = true
         if productName.isEmpty, !draft.productName.isEmpty {
             await fill(.product) { productName = draft.productName }
         }
@@ -282,7 +285,9 @@ struct PurchaseFormView: View {
         }
         // A price typed by hand keeps its currency.
         if priceText.isEmpty, currencyCode == untouched.currency, let code = draft.currencyCode { currencyCode = code }
-        if priceText.isEmpty, let price = draft.price {
+        // The amount on the receipt is only right in the receipt's own currency.
+        let currencyFits = draft.currencyCode == nil || draft.currencyCode == currencyCode
+        if priceText.isEmpty, currencyFits, let price = draft.price {
             await fill(.price) { priceText = Self.priceText(price) }
         }
         if serialNumber.isEmpty, let serial = draft.serialNumber {
@@ -291,7 +296,6 @@ struct PurchaseFormView: View {
         if let months = draft.warrantyMonths, warrantyMonths == untouched.months {
             await fill(.warranty) { warrantyMonths = months }
         }
-        isFilling = false
         withAnimation(.easeOut(duration: 0.5)) { filledField = nil }
     }
 
@@ -357,7 +361,14 @@ struct PurchaseFormView: View {
             onAdd(target.id)
             modelContext.insert(target)
         }
-        try? modelContext.save()
+        do {
+            try modelContext.save()
+        } catch {
+            // The form stays open with everything in it, so nothing has to be typed again.
+            modelContext.rollback()
+            saveFailed = true
+            return
+        }
         NotificationService.schedule(for: target)
         dismiss()
     }

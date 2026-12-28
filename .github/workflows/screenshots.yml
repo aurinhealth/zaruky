@@ -117,14 +117,16 @@ jobs:
       # Motion can't be judged from a still, so the animated moments are recorded too (Czech only).
       - name: Record animations
         run: |
+          EXTRA_ARGS=""
+          if [ "${{ inputs.no_prices }}" = "true" ]; then EXTRA_ARGS="-demoNoPrices"; fi
           for screen in empty scan saved reminder; do
             xcrun simctl terminate "$UDID" cz.zaruky.app 2>/dev/null || true
             xcrun simctl io "$UDID" recordVideo --codec=h264 --force "shots/cs-$screen.mp4" &
             REC=$!
             sleep 2
-            xcrun simctl launch "$UDID" cz.zaruky.app -demo -demoScreen "$screen" \
+            xcrun simctl launch "$UDID" cz.zaruky.app -demo $EXTRA_ARGS -demoScreen "$screen" \
               -AppleLanguages "(cs)" -AppleLocale cs_CZ
-            sleep 9
+            sleep 13
             kill -INT $REC
             wait $REC || true
           done

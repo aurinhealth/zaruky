@@ -18,7 +18,7 @@ struct ReminderPromptView: View {
             VStack(spacing: 24) {
                 phone
                 VStack(spacing: 8) {
-                    Text(L("Připomenout konec záruky?", "Remind you when the warranty ends?", "Vor Garantieende erinnern?"))
+                    Text(L("Připomenout konec záruky?", "Remind you before the warranty ends?", "Vor Garantieende erinnern?"))
                         .font(.title2.bold())
                         .accessibilityAddTraits(.isHeader)
                     Text(L("Ozvu se \(AppFormat.days(AppSettings.reminderDays)) předtím, než záruka skončí, ať stihneš případnou reklamaci.", "You'll hear from me \(AppFormat.days(AppSettings.reminderDays)) before a warranty ends, so there's time for a claim.", "Ich melde mich \(AppFormat.days(AppSettings.reminderDays)) vor Garantieende, damit noch Zeit für eine Reklamation ist."))
@@ -103,10 +103,13 @@ struct ReminderPromptView: View {
         }
         .clipShape(shape)
         .overlay { shape.strokeBorder(Color.primary.opacity(0.85), lineWidth: 5) }
-        // Fades out at the bottom: only the top of the phone matters.
+        // Fades out below the notification, which stays readable at any text size.
         .mask {
-            LinearGradient(stops: [.init(color: .black, location: 0.78), .init(color: .clear, location: 1)],
-                           startPoint: .top, endPoint: .bottom)
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 44)
+            }
         }
     }
 
@@ -120,9 +123,11 @@ struct ReminderPromptView: View {
                 .background(LinearGradient(colors: [Color(red: 0.13, green: 0.70, blue: 0.50), Color(red: 0.03, green: 0.42, blue: 0.31)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing),
                             in: .rect(cornerRadius: 9, style: .continuous))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(NotificationService.title)
                     .font(.subheadline.weight(.semibold))
+                    .accessibilityLabel(L("Ukázka oznámení", "Sample notification", "Beispielmitteilung") + ": " + NotificationService.title)
                 Text(NotificationService.body(product: purchase?.productName ?? "", end: purchase?.warrantyEndDate ?? sampleEnd))
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
