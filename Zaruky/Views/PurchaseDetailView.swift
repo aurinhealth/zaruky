@@ -332,6 +332,7 @@ struct PurchaseDetailView: View {
                 claimLabel(L("Poslat údaje k reklamaci", "Send details for a claim", "Angaben für Reklamation senden"))
             }
             .buttonStyle(.glassProminent)
+            .tint(Theme.brandFill)
             .controlSize(.large)
         } else {
             imageShareLink
@@ -356,6 +357,7 @@ struct PurchaseDetailView: View {
                                            : L("Poslat účtenku k reklamaci", "Send receipt for a claim", "Beleg für Reklamation senden"))
         }
         .buttonStyle(.glassProminent)
+        .tint(Theme.brandFill)
         .controlSize(.large)
     }
 

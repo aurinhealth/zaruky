@@ -60,6 +60,7 @@ struct ReminderPromptView: View {
                     .padding(.vertical, 6)
             }
             .buttonStyle(.glassProminent)
+            .tint(Theme.brandFill)
             .controlSize(.large)
 
             Button {

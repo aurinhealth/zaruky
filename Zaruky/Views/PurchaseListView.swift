@@ -339,8 +339,7 @@ struct PurchaseListView: View {
             .padding(.horizontal, 8)
         }
         .buttonStyle(.glassProminent)
-        // Toolbar items don't inherit the app tint.
-        .tint(Theme.brand)
+        .tint(Theme.brandFill)
         .accessibilityLabel(L("Naskenovat účtenku", "Scan a receipt", "Beleg scannen"))
     }
 
@@ -982,6 +981,7 @@ struct WelcomeView: View {
                             .padding(.vertical, 6)
                     }
                     .buttonStyle(.glassProminent)
+                    .tint(Theme.brandFill)
                     .controlSize(.large)
 
                     HStack(spacing: 10) {
