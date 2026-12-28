@@ -60,11 +60,11 @@ jobs:
                   n = d["name"]
                   if n.startswith("iPhone") and "Pro" in n and "Max" not in n:
                       best = d["udid"]
+          # No iOS 26 here: any other iOS, but still a regular iPhone Pro (foldables have two displays).
           if not best:
-              for runtime, devs in data.items():
-                  if "iOS" in runtime:
-                      for d in devs:
-                          if d["name"].startswith("iPhone"): best = d["udid"]
+              phones = [d for r, devs in data.items() if "iOS" in r for d in devs if d["name"].startswith("iPhone")]
+              pros = [d for d in phones if "Pro" in d["name"] and "Max" not in d["name"]]
+              best = (pros or phones)[-1]["udid"]
           print(best)')
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl list devices | grep "$UDID"
