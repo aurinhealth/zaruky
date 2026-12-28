@@ -34,6 +34,8 @@ struct ReminderPromptView: View {
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaBar(edge: .bottom) { buttons }
         .presentationDetents([.fraction(0.72), .large])
+        // Solid: the green scan button underneath would show through behind "Not now".
+        .presentationBackground(Color(.systemBackground))
         // An answer is needed, as with the system prompt that follows.
         .interactiveDismissDisabled()
         .task {
