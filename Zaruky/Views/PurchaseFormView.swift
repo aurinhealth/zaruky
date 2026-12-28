@@ -233,6 +233,8 @@ struct PurchaseFormView: View {
     private func read(_ image: UIImage) async {
         isReading = true
         defer { isReading = false }
+        // Anything the user changes while the receipt is being read stays as they set it.
+        let untouched = (date: purchaseDate, currency: currencyCode, months: warrantyMonths)
         let text: String
         if let prefilledText, !prefilledText.isEmpty {
             text = prefilledText
@@ -245,7 +247,7 @@ struct PurchaseFormView: View {
         }
         // The `scan` store screenshot shows what on-device AI fills in, which the simulator can't run.
         let draft = DemoMode.screen == "scan" ? DemoMode.scanDraft : await ReceiptParser.parse(text)
-        await fill(from: draft)
+        await fill(from: draft, untouched: untouched)
         var suggestedFolder: String?
         if folder == nil, !folders.isEmpty {
             suggestedFolder = await FolderSuggester.suggest(product: productName, store: storeName,
@@ -257,7 +259,7 @@ struct PurchaseFormView: View {
         readNote = draft.usedAI
             ? L("Vyplněno pomocí AI v telefonu. Zkontroluj prosím údaje.", "Filled in by on-device AI. Please check the details.", "Von der KI auf dem Gerät ausgefüllt. Bitte prüf die Angaben.")
             : L("Vyplněno automaticky. Zkontroluj prosím údaje.", "Filled in automatically. Please check the details.", "Automatisch ausgefüllt. Bitte prüf die Angaben.")
-        if draft.extendedWarranty, let months = draft.warrantyMonths {
+        if draft.extendedWarranty, let months = draft.warrantyMonths, warrantyMonths == months {
             let length = AppFormat.warrantyLength(months: months)
             readNote = (readNote ?? "") + " " + L("Na účtence je prodloužená záruka, nastavil jsem \(length).", "The receipt shows an extended warranty, so it's set to \(length).", "Auf dem Beleg steht eine verlängerte Garantie, deshalb sind \(length) eingestellt.")
         }
@@ -267,7 +269,7 @@ struct PurchaseFormView: View {
     }
 
     /// Puts the details in one after another, in the order they're listed, so it's clear what was read.
-    private func fill(from draft: ReceiptDraft) async {
+    private func fill(from draft: ReceiptDraft, untouched: (date: Date, currency: String, months: Int)) async {
         isFilling = true
         if productName.isEmpty, !draft.productName.isEmpty {
             await fill(.product) { productName = draft.productName }
@@ -275,17 +277,18 @@ struct PurchaseFormView: View {
         if storeName.isEmpty, !draft.storeName.isEmpty {
             await fill(.store) { storeName = draft.storeName }
         }
-        if let date = draft.purchaseDate {
+        if let date = draft.purchaseDate, purchaseDate == untouched.date {
             await fill(.date) { purchaseDate = date }
         }
-        if let code = draft.currencyCode { currencyCode = code }
+        // A price typed by hand keeps its currency.
+        if priceText.isEmpty, currencyCode == untouched.currency, let code = draft.currencyCode { currencyCode = code }
         if priceText.isEmpty, let price = draft.price {
             await fill(.price) { priceText = Self.priceText(price) }
         }
         if serialNumber.isEmpty, let serial = draft.serialNumber {
             await fill(.serial) { serialNumber = serial }
         }
-        if let months = draft.warrantyMonths {
+        if let months = draft.warrantyMonths, warrantyMonths == untouched.months {
             await fill(.warranty) { warrantyMonths = months }
         }
         isFilling = false

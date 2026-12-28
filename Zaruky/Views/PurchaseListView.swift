@@ -496,7 +496,7 @@ struct PurchaseListView: View {
     private func offerReview() async {
         guard !DemoMode.isOn, !didAskReview, !askReminders, purchases.count >= 3 else { return }
         try? await Task.sleep(for: .milliseconds(1500))
-        guard isListInFront else { return }
+        guard isListInFront, !didAskReview, !askReminders else { return }
         didAskReview = true
         requestReview()
     }
@@ -509,7 +509,9 @@ struct PurchaseListView: View {
         // After the new card has landed.
         try? await Task.sleep(for: .milliseconds(1500))
         // Busy with something else by now: ask after the next receipt instead.
-        guard isListInFront else { return }
+        // Another form may have closed meanwhile, and its question been answered.
+        guard isListInFront, !purchases.isEmpty, AppSettings.remindersOn,
+              await NotificationService.notAskedYet() else { return }
         askReminders = true
     }
 
@@ -539,8 +541,8 @@ struct PurchaseListView: View {
         guard !importQueue.isEmpty else { return }
         let next = importQueue.removeFirst()
         Task { @MainActor in
-            // Let the previous sheet finish closing before the next one opens.
-            try? await Task.sleep(for: .milliseconds(450))
+            // Let the previous sheet finish closing and its receipt land before the next one opens.
+            try? await Task.sleep(for: .milliseconds(900))
             formContext = next
         }
     }
