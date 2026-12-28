@@ -81,6 +81,12 @@ struct PurchaseListView: View {
         !searchText.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
+    /// Newest purchase first, except that what ends soonest leads the ones ending soon.
+    private func items(with status: WarrantyStatus) -> [Purchase] {
+        let items = filtered.filter { $0.status == status }
+        return status == .expiringSoon ? items.sorted { $0.warrantyEndDate < $1.warrantyEndDate } : items
+    }
+
     private var filtered: [Purchase] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
         return shown.filter { purchase in
@@ -251,7 +257,7 @@ struct PurchaseListView: View {
                     }
 
                     ForEach(WarrantyStatus.allCases) { status in
-                        let items = filtered.filter { $0.status == status }
+                        let items = self.items(with: status)
                         if !items.isEmpty {
                             sectionHeader(status, count: items.count)
                             if status != .expired || showExpired || isSearching {
@@ -333,8 +339,8 @@ struct PurchaseListView: View {
             .padding(.horizontal, 8)
         }
         .buttonStyle(.glassProminent)
-        // Toolbar items don't inherit the app tint, so name the asset colour directly.
-        .tint(Color("AccentColor"))
+        // Toolbar items don't inherit the app tint.
+        .tint(Theme.brand)
         .accessibilityLabel(L("Naskenovat účtenku", "Scan a receipt", "Beleg scannen"))
     }
 
@@ -898,7 +904,7 @@ struct FolderBar: View {
             .padding(.leading, 12)
             .padding(.trailing, 8)
             .padding(.vertical, 8)
-            .background(isSelected ? AnyShapeStyle(Theme.brand.gradient) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)),
+            .background(isSelected ? AnyShapeStyle(Theme.brandFill.gradient) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)),
                         in: Capsule())
             .foregroundStyle(isSelected ? Color.white : Color.primary)
             .shadow(color: .black.opacity(isSelected ? 0.12 : 0.04), radius: 4, y: 1)

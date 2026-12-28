@@ -28,6 +28,8 @@ targets:
         # Written out because XcodeGen puts a fixed "1.0" here otherwise.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # The app's green for system controls too, such as toolbar buttons and alerts.
+        NSAccentColorName: AccentColor
         UIBackgroundModes: [remote-notification]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

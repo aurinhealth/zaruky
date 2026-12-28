@@ -7,7 +7,10 @@ enum Theme {
     static let tileRadius: CGFloat = 14
     static let pagePadding: CGFloat = 16
 
-    static let brand = Color.accentColor
+    /// Named directly: `Color.accentColor` can come out as the system blue.
+    static let brand = Color("AccentColor")
+    /// Behind white text and symbols. `brand` is too light for that in dark mode.
+    static let brandFill = Color(red: 0.07, green: 0.48, blue: 0.36)
     static let amber = Color(red: 1.0, green: 0.70, blue: 0.16)
 }
 
