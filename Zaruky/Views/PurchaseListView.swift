@@ -41,6 +41,12 @@ struct PurchaseListView: View {
     @State private var showExpired = true
     /// "Remind you before the warranty ends?" after the first saved receipt.
     @State private var askReminders = false
+    /// A receipt that was just added stays out of the list until its form has closed,
+    /// so it can be seen arriving.
+    @State private var arrivingID: UUID?
+    /// The receipt that has just arrived, highlighted for a moment.
+    @State private var arrivedID: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // Folder editing
     @State private var showFolderEditor = false
@@ -63,13 +69,19 @@ struct PurchaseListView: View {
         purchases.map { "\($0.id)|\($0.productName)|\($0.storeName)|\($0.warrantyEndDate.timeIntervalSince1970)|\($0.price ?? -1)|\($0.currencyCode)" }
     }
 
+    /// Everything except a receipt whose form is still closing.
+    private var shown: [Purchase] {
+        guard let arrivingID else { return purchases }
+        return purchases.filter { $0.id != arrivingID }
+    }
+
     private var isSearching: Bool {
         !searchText.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     private var filtered: [Purchase] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
-        return purchases.filter { purchase in
+        return shown.filter { purchase in
             guard filter.matches(purchase) else { return false }
             guard !query.isEmpty else { return true }
             return purchase.productName.localizedCaseInsensitiveContains(query)
@@ -89,7 +101,7 @@ struct PurchaseListView: View {
     var body: some View {
         NavigationStack(path: $path) {
             Group {
-                if purchases.isEmpty && folders.isEmpty {
+                if shown.isEmpty && folders.isEmpty {
                     WelcomeView(onScan: { start(.scan) },
                                 onPhoto: { start(.photo) },
                                 onFiles: { start(.files) },
@@ -149,7 +161,8 @@ struct PurchaseListView: View {
             PurchaseFormView(purchase: nil, image: context.image, initialFolder: selectedFolder,
                              prefilledText: context.text,
                              queueNote: importQueue.isEmpty ? nil
-                                : L("Další účtenky čekají: \(importQueue.count)", "More receipts waiting: \(importQueue.count)", "Weitere Belege warten: \(importQueue.count)"))
+                                : L("Další účtenky čekají: \(importQueue.count)", "More receipts waiting: \(importQueue.count)", "Weitere Belege warten: \(importQueue.count)"),
+                             onAdd: { arrivingID = $0 })
         }
         .alert(L("Import ze Souborů", "Import from Files", "Aus Dateien importieren"),
                isPresented: Binding(get: { importNote != nil }, set: { if !$0 { importNote = nil } })) {
@@ -157,11 +170,8 @@ struct PurchaseListView: View {
         } message: {
             Text(importNote ?? "")
         }
-        .alert(L("Připomenout konec záruky?", "Remind you when the warranty ends?", "Vor Garantieende erinnern?"), isPresented: $askReminders) {
-            Button(L("Připomínat", "Remind me", "Erinnern")) { allowReminders() }
-            Button(L("Teď ne", "Not now", "Jetzt nicht"), role: .cancel) { declineReminders() }
-        } message: {
-            Text(L("Ozvu se \(AppFormat.days(AppSettings.reminderDays)) předtím, než záruka skončí, ať stihneš případnou reklamaci.", "You'll hear from me \(AppFormat.days(AppSettings.reminderDays)) before a warranty ends, so there's time for a claim.", "Ich melde mich \(AppFormat.days(AppSettings.reminderDays)) vor Garantieende, damit noch Zeit für eine Reklamation ist."))
+        .sheet(isPresented: $askReminders) {
+            ReminderPromptView(purchase: reminderExample, onAllow: allowReminders, onDecline: declineReminders)
         }
         .sheet(isPresented: $showPaywall) {
             PaywallView(usedCount: purchases.count)
@@ -200,6 +210,7 @@ struct PurchaseListView: View {
         }
         .task(id: purchases.count) { await NotificationService.sync(with: purchases) }
         .onChange(of: widgetSignature, initial: true) { _, _ in WidgetBridge.update(with: purchases) }
+        .sensoryFeedback(.success, trigger: arrivedID) { _, id in id != nil }
         .task { openDemoScreen() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await NotificationService.sync(with: purchases) } }
@@ -214,57 +225,67 @@ struct PurchaseListView: View {
     // MARK: Main content
 
     private var content: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
-                FolderBar(
-                    folders: folders,
-                    purchases: purchases,
-                    selection: $filter,
-                    onNew: { startNewFolder() },
-                    onRename: { startRename($0) },
-                    onDelete: { folderToDelete = $0 }
-                )
-                .padding(.horizontal, -Theme.pagePadding)
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    FolderBar(
+                        folders: folders,
+                        purchases: shown,
+                        selection: $filter,
+                        onNew: { startNewFolder() },
+                        onRename: { startRename($0) },
+                        onDelete: { folderToDelete = $0 }
+                    )
+                    .padding(.horizontal, -Theme.pagePadding)
 
-                if filter == .all && !isSearching && !purchases.isEmpty {
-                    SummaryCard(purchases: purchases)
-                        .padding(.bottom, showsFreeLimit ? 0 : 8)
-                    // Up top, so it isn't hidden under the bottom bar when the list is short.
-                    if showsFreeLimit {
-                        FreeLimitCard(used: purchases.count) { showPaywall = true }
-                            .padding(.bottom, 8)
+                    if filter == .all && !isSearching && !shown.isEmpty {
+                        SummaryCard(purchases: shown)
+                            .padding(.bottom, showsFreeLimit ? 0 : 8)
+                        // Up top, so it isn't hidden under the bottom bar when the list is short.
+                        if showsFreeLimit {
+                            FreeLimitCard(used: shown.count) { showPaywall = true }
+                                .padding(.bottom, 8)
+                        }
                     }
-                }
 
-                ForEach(WarrantyStatus.allCases) { status in
-                    let items = filtered.filter { $0.status == status }
-                    if !items.isEmpty {
-                        sectionHeader(status, count: items.count)
-                        if status != .expired || showExpired || isSearching {
-                            ForEach(items) { purchase in
-                                NavigationLink(value: purchase) {
-                                    PurchaseCard(purchase: purchase, showFolder: filter == .all)
+                    ForEach(WarrantyStatus.allCases) { status in
+                        let items = filtered.filter { $0.status == status }
+                        if !items.isEmpty {
+                            sectionHeader(status, count: items.count)
+                            if status != .expired || showExpired || isSearching {
+                                ForEach(items) { purchase in
+                                    NavigationLink(value: purchase) {
+                                        PurchaseCard(purchase: purchase, showFolder: filter == .all)
+                                    }
+                                    .buttonStyle(CardButtonStyle())
+                                    .contextMenu { contextMenu(for: purchase) }
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                                            .strokeBorder(Theme.brand, lineWidth: 2)
+                                            .opacity(purchase.id == arrivedID ? 1 : 0)
+                                            .allowsHitTesting(false)
+                                    }
+                                    .transition(purchase.id == arrivedID && !reduceMotion ? Self.arrival : .opacity)
                                 }
-                                .buttonStyle(CardButtonStyle())
-                                .contextMenu { contextMenu(for: purchase) }
                             }
                         }
                     }
-                }
 
-                if filtered.isEmpty {
-                    emptyFilterState
-                        .padding(.top, 40)
-                }
+                    if filtered.isEmpty {
+                        emptyFilterState
+                            .padding(.top, 40)
+                    }
 
-                SyncStatusFooter()
-                    .padding(.top, 8)
+                    SyncStatusFooter()
+                        .padding(.top, 8)
+                }
+                .padding(.horizontal, Theme.pagePadding)
+                // Keeps the last card clear of the search and scan bar.
+                .padding(.bottom, 96)
+                .animation(.snappy, value: filter)
+                .animation(.snappy, value: showExpired)
             }
-            .padding(.horizontal, Theme.pagePadding)
-            // Keeps the last card clear of the search and scan bar.
-            .padding(.bottom, 96)
-            .animation(.snappy, value: filter)
-            .animation(.snappy, value: showExpired)
+            .task(id: arrivedID) { await settleArrival(proxy) }
         }
         .searchable(text: $searchText, prompt: L("Hledat produkt nebo obchod", "Search product or store", "Produkt oder Geschäft suchen"))
         .searchToolbarBehavior(.minimize)
@@ -433,7 +454,34 @@ struct PurchaseListView: View {
         formContext = FormContext(image: accepted[0].image, text: accepted[0].text)
     }
 
+    /// The new card comes in from above and settles.
+    private static let arrival: AnyTransition =
+        .offset(y: -60).combined(with: .scale(scale: 0.92)).combined(with: .opacity)
+
+    /// Lets the receipt that was just saved into the list; the amount under warranty counts up with it.
+    private func showArrival() {
+        guard let id = arrivingID else { return }
+        // Cancelled forms never set the ID, but a save can still fail.
+        let isSaved = purchases.contains { $0.id == id }
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.55, bounce: 0.25)) {
+            arrivedID = isSaved ? id : nil
+            arrivingID = nil
+        }
+    }
+
+    /// Brings the new card into view once the amount has counted up, then drops the highlight.
+    private func settleArrival(_ proxy: ScrollViewProxy) async {
+        guard let id = arrivedID else { return }
+        try? await Task.sleep(for: .milliseconds(700))
+        guard !Task.isCancelled else { return }
+        withAnimation(.snappy) { proxy.scrollTo(id) }
+        try? await Task.sleep(for: .milliseconds(900))
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeOut(duration: 0.5)) { arrivedID = nil }
+    }
+
     private func formClosed() {
+        showArrival()
         if importQueue.isEmpty {
             Task {
                 await offerReminders()
@@ -447,7 +495,8 @@ struct PurchaseListView: View {
     /// Invites a native App Store rating once the user has saved at least 3 receipts.
     private func offerReview() async {
         guard !DemoMode.isOn, !didAskReview, !askReminders, purchases.count >= 3 else { return }
-        try? await Task.sleep(for: .milliseconds(600))
+        try? await Task.sleep(for: .milliseconds(1500))
+        guard isListInFront else { return }
         didAskReview = true
         requestReview()
     }
@@ -457,15 +506,27 @@ struct PurchaseListView: View {
     private func offerReminders() async {
         guard !DemoMode.isOn, !purchases.isEmpty, AppSettings.remindersOn,
               await NotificationService.notAskedYet() else { return }
-        try? await Task.sleep(for: .milliseconds(450))
+        // After the new card has landed.
+        try? await Task.sleep(for: .milliseconds(1500))
+        // Busy with something else by now: ask after the next receipt instead.
+        guard isListInFront else { return }
         askReminders = true
     }
 
-    private func allowReminders() {
-        Task {
-            await NotificationService.requestAuthorization()
-            await NotificationService.sync(with: purchases)
-        }
+    /// Nothing is open over the list, so a prompt won't get in the way.
+    private var isListInFront: Bool {
+        path.isEmpty && formContext == nil && !showScanner && !showPhotoPicker && !showFileImporter
+            && !showPaywall && !showSettings && !showFolderEditor && importNote == nil
+    }
+
+    /// The newest receipt that will really get a reminder.
+    private var reminderExample: Purchase? {
+        purchases.filter { $0.daysRemaining > AppSettings.reminderDays }.max { $0.createdAt < $1.createdAt }
+    }
+
+    private func allowReminders() async {
+        await NotificationService.requestAuthorization()
+        await NotificationService.sync(with: purchases)
     }
 
     private func declineReminders() {
@@ -492,6 +553,14 @@ struct PurchaseListView: View {
             }
         case "paywall": showPaywall = true
         case "settings": showSettings = true
+        case "reminder": askReminders = true
+        case "saved":
+            // The newest purchase arrives as if it had just been saved.
+            arrivingID = purchases.first?.id
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                showArrival()
+            }
         case "viewer": showDemoViewer = true
         case "form": formContext = FormContext(image: nil)
         case "scan": formContext = FormContext(image: DemoMode.sampleReceipt)
@@ -587,7 +656,7 @@ struct SummaryCard: View {
                     .font(.largeTitle.bold())
                     .fontDesign(.rounded)
                     .foregroundStyle(.white)
-                    .contentTransition(.numericText())
+                    .contentTransition(.numericText(value: protectedValue))
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
             }
@@ -622,7 +691,7 @@ struct SummaryCard: View {
         HStack(spacing: 6) {
             Image(systemName: symbol)
                 .foregroundStyle(highlight ? Theme.amber : .white)
-            Text("\(value)").fontWeight(.bold)
+            Text("\(value)").fontWeight(.bold).contentTransition(.numericText(value: Double(value)))
             Text(label)
         }
         .font(.subheadline)
@@ -862,7 +931,7 @@ struct WelcomeView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 28) {
-                hero
+                WelcomeHero()
                     .padding(.top, 12)
 
                 VStack(spacing: 8) {
@@ -924,37 +993,6 @@ struct WelcomeView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 2)
         }
-    }
-
-    private var hero: some View {
-        ZStack {
-            Circle()
-                .fill(Theme.brand.opacity(0.10))
-                .frame(width: 180, height: 180)
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color(.secondarySystemGroupedBackground))
-                .frame(width: 96, height: 124)
-                .overlay(alignment: .topLeading) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Capsule().fill(Color(.tertiarySystemFill)).frame(width: 46, height: 8)
-                        Capsule().fill(Color(.tertiarySystemFill)).frame(width: 64, height: 6)
-                        Capsule().fill(Color(.tertiarySystemFill)).frame(width: 54, height: 6)
-                        Capsule().fill(Color(.tertiarySystemFill)).frame(width: 60, height: 6)
-                        Capsule().fill(Theme.brand.opacity(0.7)).frame(width: 36, height: 8).padding(.top, 6)
-                    }
-                    .padding(16)
-                }
-                .rotationEffect(.degrees(-7))
-                .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
-            Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 52))
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, Theme.amber)
-                .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
-                .offset(x: 46, y: 46)
-        }
-        .frame(height: 190)
-        .accessibilityHidden(true)
     }
 
     private func step(_ n: Int, symbol: String, title: String, text: String) -> some View {

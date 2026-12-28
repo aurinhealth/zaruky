@@ -87,7 +87,7 @@ jobs:
           EXTRA_ARGS=""
           if [ "${{ inputs.no_prices }}" = "true" ]; then EXTRA_ARGS="-demoNoPrices"; fi
           for lang in cs en de sk pl fr es it pt nl; do
-            for screen in list detail scan folder form paywall settings viewer empty; do
+            for screen in list detail scan reminder folder form paywall settings viewer empty; do
               xcrun simctl terminate "$UDID" cz.zaruky.app 2>/dev/null || true
               xcrun simctl launch "$UDID" cz.zaruky.app -demo $EXTRA_ARGS -demoScreen "$screen" \
                 -AppleLanguages "($lang)" -AppleLocale "$(locale_for $lang)"
@@ -102,6 +102,22 @@ jobs:
             xcrun simctl ui "$UDID" appearance light
           done
           ls -la shots
+
+      # Motion can't be judged from a still, so the animated moments are recorded too (Czech only).
+      - name: Record animations
+        run: |
+          for screen in empty scan saved reminder; do
+            xcrun simctl terminate "$UDID" cz.zaruky.app 2>/dev/null || true
+            xcrun simctl io "$UDID" recordVideo --codec=h264 --force "shots/cs-$screen.mp4" &
+            REC=$!
+            sleep 2
+            xcrun simctl launch "$UDID" cz.zaruky.app -demo -demoScreen "$screen" \
+              -AppleLanguages "(cs)" -AppleLocale cs_CZ
+            sleep 9
+            kill -INT $REC
+            wait $REC || true
+          done
+          ls -la shots/*.mp4
 
       - uses: actions/upload-artifact@v4
         with:
@@ -123,7 +139,7 @@ jobs:
           git config http.extraheader "$(git -C "$GITHUB_WORKSPACE" config --get http.https://github.com/.extraheader)"
           if git fetch -q origin screenshots; then git checkout -q -b screenshots FETCH_HEAD; else git checkout -q --orphan screenshots; fi
           rm -rf "$DIR" && mkdir -p "$DIR"
-          cp "$GITHUB_WORKSPACE"/shots/*.png "$DIR/"
+          cp "$GITHUB_WORKSPACE"/shots/*.png "$GITHUB_WORKSPACE"/shots/*.mp4 "$DIR/"
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898299+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "Screenshots for $BRANCH (${GITHUB_SHA::7})" || exit 0

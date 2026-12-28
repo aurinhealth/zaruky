@@ -4,6 +4,7 @@ import SwiftData
 struct PurchaseFormView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// nil = new purchase
     let purchase: Purchase?
@@ -14,6 +15,8 @@ struct PurchaseFormView: View {
     var prefilledText: String? = nil
     /// Shown when more imported receipts wait after this one.
     var queueNote: String? = nil
+    /// Called with the ID of a new purchase just before it's stored.
+    var onAdd: (UUID) -> Void = { _ in }
 
     @Query(sort: \Folder.createdAt) private var folderQuery: [Folder]
 
@@ -29,6 +32,12 @@ struct PurchaseFormView: View {
     @State private var isReading = false
     @State private var readNote: String?
     @State private var didLoad = false
+    /// The details read from the receipt are being put in; saving waits, so none is lost.
+    @State private var isFilling = false
+    /// The field that was just filled in from the receipt.
+    @State private var filledField: FilledField?
+
+    private enum FilledField { case product, store, date, price, serial, warranty }
 
     private let warrantyOptions = AppSettings.warrantyOptions
 
@@ -42,6 +51,11 @@ struct PurchaseFormView: View {
                             .scaledToFill()
                             .frame(height: 200)
                             .frame(maxWidth: .infinity)
+                            .overlay {
+                                if isReading && !reduceMotion {
+                                    ScanSweep().transition(.opacity)
+                                }
+                            }
                             .clipShape(.rect(cornerRadius: 14, style: .continuous))
                             .overlay(alignment: .bottomLeading) {
                                 if isReading {
@@ -81,11 +95,14 @@ struct PurchaseFormView: View {
                         TextField(L("Co jsi koupil? (např. iPhone 16)", "What did you buy? (e.g. iPhone 16)", "Was hast du gekauft? (z. B. iPhone 16)"), text: $productName)
                             .font(.headline)
                     }
+                    .listRowBackground(rowBackground(.product))
                     LabeledContent(L("Obchod", "Store", "Geschäft")) {
                         TextField(L("Obchod", "Store", "Geschäft"), text: $storeName, prompt: Text(L("např. Alza.cz", "e.g. Amazon", "z. B. Amazon")))
                             .multilineTextAlignment(.trailing)
                     }
+                    .listRowBackground(rowBackground(.store))
                     DatePicker(L("Datum nákupu", "Purchase date", "Kaufdatum"), selection: $purchaseDate, in: ...Date(), displayedComponents: .date)
+                        .listRowBackground(rowBackground(.date))
                     LabeledContent(L("Cena", "Price", "Preis")) {
                         HStack(spacing: 6) {
                             TextField(L("Cena", "Price", "Preis"), text: $priceText, prompt: Text("0"))
@@ -94,6 +111,7 @@ struct PurchaseFormView: View {
                             Text(AppSettings.symbol(for: currencyCode)).foregroundStyle(.secondary)
                         }
                     }
+                    .listRowBackground(rowBackground(.price))
                     NavigationLink {
                         CurrencyPicker(selection: $currencyCode)
                     } label: {
@@ -107,6 +125,7 @@ struct PurchaseFormView: View {
                             .font(.body.monospaced())
                             .multilineTextAlignment(.trailing)
                     }
+                    .listRowBackground(rowBackground(.serial))
                 }
 
                 Section {
@@ -115,6 +134,7 @@ struct PurchaseFormView: View {
                             Text(AppFormat.warrantyLength(months: months)).tag(months)
                         }
                     }
+                    .listRowBackground(rowBackground(.warranty))
                     // Any other length, a month at a time.
                     Stepper(value: $warrantyMonths, in: 1...120) {
                         Text(L("Upravit po měsících", "Adjust by month", "Monatsweise anpassen"))
@@ -163,7 +183,7 @@ struct PurchaseFormView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("Uložit", "Save", "Sichern")) { save() }
-                        .disabled(productName.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(isFilling || productName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             .task {
@@ -225,15 +245,7 @@ struct PurchaseFormView: View {
         }
         // The `scan` store screenshot shows what on-device AI fills in, which the simulator can't run.
         let draft = DemoMode.screen == "scan" ? DemoMode.scanDraft : await ReceiptParser.parse(text)
-        if productName.isEmpty { productName = draft.productName }
-        if storeName.isEmpty { storeName = draft.storeName }
-        if let date = draft.purchaseDate { purchaseDate = date }
-        if serialNumber.isEmpty, let serial = draft.serialNumber { serialNumber = serial }
-        if priceText.isEmpty, let price = draft.price {
-            priceText = Self.priceText(price)
-        }
-        if let code = draft.currencyCode { currencyCode = code }
-        if let months = draft.warrantyMonths { warrantyMonths = months }
+        await fill(from: draft)
         var suggestedFolder: String?
         if folder == nil, !folders.isEmpty {
             suggestedFolder = await FolderSuggester.suggest(product: productName, store: storeName,
@@ -252,6 +264,47 @@ struct PurchaseFormView: View {
         if let suggestedFolder {
             readNote = (readNote ?? "") + " " + L("Složku „\(suggestedFolder)“ jsem navrhl podle produktu.", "Suggested the “\(suggestedFolder)” folder from the product.", "Passend zum Produkt wurde der Ordner „\(suggestedFolder)“ vorgeschlagen.")
         }
+    }
+
+    /// Puts the details in one after another, in the order they're listed, so it's clear what was read.
+    private func fill(from draft: ReceiptDraft) async {
+        isFilling = true
+        if productName.isEmpty, !draft.productName.isEmpty {
+            await fill(.product) { productName = draft.productName }
+        }
+        if storeName.isEmpty, !draft.storeName.isEmpty {
+            await fill(.store) { storeName = draft.storeName }
+        }
+        if let date = draft.purchaseDate {
+            await fill(.date) { purchaseDate = date }
+        }
+        if let code = draft.currencyCode { currencyCode = code }
+        if priceText.isEmpty, let price = draft.price {
+            await fill(.price) { priceText = Self.priceText(price) }
+        }
+        if serialNumber.isEmpty, let serial = draft.serialNumber {
+            await fill(.serial) { serialNumber = serial }
+        }
+        if let months = draft.warrantyMonths {
+            await fill(.warranty) { warrantyMonths = months }
+        }
+        isFilling = false
+        withAnimation(.easeOut(duration: 0.5)) { filledField = nil }
+    }
+
+    private func fill(_ field: FilledField, _ change: () -> Void) async {
+        guard !reduceMotion else { return change() }
+        withAnimation(.snappy(duration: 0.25)) {
+            change()
+            filledField = field
+        }
+        try? await Task.sleep(for: .milliseconds(170))
+    }
+
+    /// The usual row colour, tinted for a moment when the row is filled in from the receipt.
+    private func rowBackground(_ field: FilledField) -> some View {
+        Color(.secondarySystemGroupedBackground)
+            .overlay(Theme.brand.opacity(filledField == field ? 0.16 : 0))
     }
 
     /// "1290" for whole amounts, "1290,50" otherwise.
@@ -298,10 +351,36 @@ struct PurchaseFormView: View {
             )
             target.currencyCode = currencyCode
             target.serialNumber = cleanSerial
+            onAdd(target.id)
             modelContext.insert(target)
         }
         try? modelContext.save()
         NotificationService.schedule(for: target)
         dismiss()
+    }
+}
+
+/// A band of light that passes over the receipt while it's being read.
+private struct ScanSweep: View {
+    @State private var atEnd = false
+    private let band: CGFloat = 80
+
+    var body: some View {
+        GeometryReader { geo in
+            LinearGradient(colors: [Theme.brand.opacity(0), Theme.brand.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(.white)
+                        .frame(height: 2)
+                        .shadow(color: Theme.brand, radius: 6)
+                }
+                .frame(height: band)
+                .offset(y: atEnd ? geo.size.height : -band)
+        }
+        .onAppear {
+            withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: false)) { atEnd = true }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

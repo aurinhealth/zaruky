@@ -16,6 +16,15 @@ enum NotificationService {
         await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .notDetermined
     }
 
+    static var title: String { L("Záruka brzy končí", "Warranty ending soon", "Garantie endet bald") }
+
+    static func body(product: String, end date: Date) -> String {
+        let name = product.isEmpty ? L("Nákup", "Purchase", "Kauf") : product
+        let days = AppFormat.days(daysBefore)
+        let end = AppFormat.date(date)
+        return L("\(name): záruka skončí za \(days), \(end).", "\(name): the warranty ends in \(days), on \(end).", "\(name): Die Garantie endet in \(days), am \(end).")
+    }
+
     static func schedule(for purchase: Purchase) {
         let id = purchase.id.uuidString
         let center = UNUserNotificationCenter.current()
@@ -30,11 +39,8 @@ enum NotificationService {
         guard let fireDate = cal.date(from: comps), fireDate > Date() else { return }
 
         let content = UNMutableNotificationContent()
-        let name = purchase.productName.isEmpty ? L("Nákup", "Purchase", "Kauf") : purchase.productName
-        let days = AppFormat.days(daysBefore)
-        let end = AppFormat.date(purchase.warrantyEndDate)
-        content.title = L("Záruka brzy končí", "Warranty ending soon", "Garantie endet bald")
-        content.body = L("\(name): záruka skončí za \(days), \(end).", "\(name): the warranty ends in \(days), on \(end).", "\(name): Die Garantie endet in \(days), am \(end).")
+        content.title = title
+        content.body = body(product: purchase.productName, end: purchase.warrantyEndDate)
         content.sound = .default
 
         let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
