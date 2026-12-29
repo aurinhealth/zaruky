@@ -93,11 +93,26 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         SKIP_INSTALL: YES
         CODE_SIGN_STYLE: Automatic
+  ZarukyUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [ZarukyUITests]
+    dependencies:
+      - target: Zaruky
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cz.zaruky.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Zaruky
 schemes:
   Zaruky:
     build:
       targets:
         Zaruky: all
+        ZarukyUITests: [test]
+    test:
+      config: Debug
+      targets: [ZarukyUITests]
     run:
       config: Debug
       storeKitConfiguration: Config/Products.storekit

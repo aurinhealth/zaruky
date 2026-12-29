@@ -194,7 +194,9 @@ struct PurchaseFormView: View {
                 guard !didLoad else { return }
                 didLoad = true
                 loadExisting()
-                if purchase == nil, let image { await read(image) }
+                // Its own task: this one is cancelled when the currency list opens over the form,
+                // and the receipt would then be read without the on-device model.
+                if purchase == nil, let image { Task { await read(image) } }
             }
         }
     }
@@ -249,6 +251,7 @@ struct PurchaseFormView: View {
             readNote = L("Text se nepodařilo přečíst, vyplň údaje ručně.", "Couldn't read the text, please fill in the details.", "Der Text war nicht lesbar, bitte trag die Angaben selbst ein.")
             return
         }
+        if DemoMode.readsSlowly { try? await Task.sleep(for: .seconds(20)) }
         // The `scan` store screenshot shows what on-device AI fills in, which the simulator can't run.
         let draft = DemoMode.screen == "scan" ? DemoMode.scanDraft : await ReceiptParser.parse(text)
         await fill(from: draft, untouched: untouched)
@@ -362,6 +365,7 @@ struct PurchaseFormView: View {
             modelContext.insert(target)
         }
         do {
+            if DemoMode.failsSave { throw CocoaError(.fileWriteUnknown) }
             try modelContext.save()
         } catch {
             // The form stays open with everything in it, so nothing has to be typed again.

@@ -103,7 +103,7 @@ jobs:
               xcrun simctl launch "$UDID" cz.zaruky.app -demo $EXTRA_ARGS -demoScreen "$screen" \
                 -AppleLanguages "($lang)" -AppleLocale "$(locale_for $lang)"
               # The form needs longer: the receipt is read and filled in first.
-              if [ "$screen" = scan ]; then sleep 11; else sleep 6; fi
+              if [ "$screen" = scan ]; then sleep 18; else sleep 6; fi
               xcrun simctl io "$UDID" screenshot "shots/${lang}-${screen}.png"
             done
             xcrun simctl ui "$UDID" appearance dark

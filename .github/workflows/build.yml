@@ -5,18 +5,29 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner label (use xcode-27 when GitHub has no free macos-26)
+        type: string
+        default: macos-26
+      ui_tests:
+        description: Also run the UI tests in the simulator
+        type: boolean
+        default: true
 
 jobs:
   build:
-    runs-on: macos-26
-    timeout-minutes: 30
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 26
+      # Xcode 26 where there is one, otherwise the newest stable Xcode on the runner.
+      - name: Select Xcode
         run: |
-          ls -d /Applications/Xcode*.app
-          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          stable() { ls -d /Applications/Xcode_$1*.app 2>/dev/null | grep -vi -e beta -e release_candidate -e _rc | sort -V | tail -1; }
+          XCODE=$(stable 26)
+          [ -n "$XCODE" ] || XCODE=$(stable "")
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
@@ -36,3 +47,28 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             -quiet
+
+      - name: UI tests
+        if: inputs.ui_tests
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          phones = [d for r, devs in data.items() if "iOS" in r for d in devs if d["name"].startswith("iPhone")]
+          pros = [d for d in phones if "Pro" in d["name"] and "Max" not in d["name"]]
+          print((pros or phones)[-1]["udid"])')
+          xcrun simctl list devices | grep "$UDID"
+          xcodebuild test \
+            -project Zaruky.xcodeproj \
+            -scheme Zaruky \
+            -destination "id=$UDID" \
+            -derivedDataPath build \
+            -resultBundlePath UITests.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            -quiet
+
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.ui_tests
+        with:
+          name: ui-tests
+          path: UITests.xcresult

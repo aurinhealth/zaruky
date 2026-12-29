@@ -517,7 +517,7 @@ struct PurchaseListView: View {
     /// Asks about reminders once the first receipt is saved, instead of at first launch:
     /// by then it's clear what they're for, and iOS only shows its own prompt once.
     private func offerReminders() async {
-        guard !DemoMode.isOn, reminderExample != nil, AppSettings.remindersOn,
+        guard !DemoMode.isOn || DemoMode.asksReminders, reminderExample != nil, AppSettings.remindersOn,
               await NotificationService.notAskedYet() else { return }
         // After the new card has landed.
         try? await Task.sleep(for: .milliseconds(1500))
