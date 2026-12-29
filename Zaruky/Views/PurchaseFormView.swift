@@ -317,10 +317,10 @@ struct PurchaseFormView: View {
             .overlay(Theme.brand.opacity(filledField == field ? 0.16 : 0))
     }
 
-    /// "1290" for whole amounts, "1290,50" otherwise.
+    /// "1290" for whole amounts, otherwise "1290,50" or "1290.50" depending on the language.
     private static func priceText(_ value: Double) -> String {
         let text = value.rounded() == value ? String(format: "%.0f", value) : String(format: "%.2f", value)
-        return text.replacingOccurrences(of: ".", with: ",")
+        return L10n.locale.decimalSeparator == "," ? text.replacingOccurrences(of: ".", with: ",") : text
     }
 
     private var parsedPrice: Double? {
