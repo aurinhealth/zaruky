@@ -11,6 +11,7 @@ Screenshots must never mention a price, "free" or discounts (Guideline 2.3.7).
 Needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH, like asc_capability.py.
 """
 import hashlib, json, os, re, sys, time, urllib.error, urllib.request
+from datetime import datetime, timezone
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import asc_capability as asc
 
@@ -162,8 +163,9 @@ def submit():
     if not call("GET", f"/v1/appStoreVersions/{v['id']}/build").get("data"):
         sys.exit("no build attached")
     for e in tests():
-        if e["attributes"].get("state") in ("ACCEPTED", "APPROVED", "RUNNING", "STARTED") and e["attributes"].get("startDate") \
-                and not e["attributes"].get("endDate"):
+        # A running test already has its planned end date.
+        end = e["attributes"].get("endDate")
+        if e["attributes"].get("startDate") and (not end or datetime.fromisoformat(end) > datetime.now(timezone.utc)):
             res = must(call("PATCH", f"/v2/appStoreVersionExperiments/{e['id']}", {"data": {
                 "type": "appStoreVersionExperiments", "id": e["id"], "attributes": {"started": False}}}))
             print("stopped test", res["data"]["attributes"])
