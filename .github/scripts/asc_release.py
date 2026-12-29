@@ -5,6 +5,7 @@
   asc_release.py release-prepare   creates the version from project.yml if needed, sets "What's New" from
                                    AppStore/whats-new.json, replaces the screenshots with AppStore/site/shots
                                    and attaches the newest processed build. Nothing goes to Apple yet.
+  asc_release.py release-headers   replaces the product page header in every language with AppStore/site/shots/header
   asc_release.py release-submit    stops a running product page test and submits the version to App Review
 
 Screenshots must never mention a price, "free" or discounts (Guideline 2.3.7).
@@ -158,6 +159,48 @@ def prepare():
     report()
 
 
+def headers():
+    v = target() or sys.exit("version not found, run release-prepare first")
+    images = {}
+    for loc in localizations(v["id"]):
+        locale = loc["attributes"]["locale"]
+        lang = lang_for(locale)
+        data = open(os.path.join(SHOTS, "header", f"{lang}.png"), "rb").read()
+        name = f"header-{lang}-{hashlib.md5(data).hexdigest()[:8]}.png"
+        res = must(call("GET", f"/v1/appStoreVersionLocalizations/{loc['id']}/placements"
+                               "?filter[placementType]=PRODUCT_PAGE_HEADER_ASSET&include=image&limit=20"))
+        names = [i["attributes"].get("fileName") for i in res.get("included", [])]
+        if names == [name]:
+            print("ok", locale, "header already there")
+            continue
+        if lang not in images:
+            image = must(call("POST", "/v1/appAssetLibraryImages", {"data": {"type": "appAssetLibraryImages",
+                "attributes": {"fileName": name, "fileSize": len(data), "category": "CREATIVE_ASSETS"},
+                "relationships": {"assetLibrary": {"data": {"type": "appAssetLibraries", "id": APP}}}}}))["data"]
+            for op in image["attributes"]["uploadOperations"]:
+                must(call(op["method"], None, raw=data[op["offset"]:op["offset"] + op["length"]], url=op["url"],
+                          headers={h["name"]: h["value"] for h in op.get("requestHeaders", [])}))
+            must(call("PATCH", f"/v1/appAssetLibraryImages/{image['id']}", {"data": {"type": "appAssetLibraryImages",
+                "id": image["id"], "attributes": {"uploaded": True}}}))
+            for _ in range(30):
+                state = get(f"/v1/appAssetLibraryImages/{image['id']}")["attributes"].get("state")
+                if state not in ("AWAITING_UPLOAD", "UPLOAD_COMPLETE"):
+                    break
+                time.sleep(5)
+            print("uploaded", name, state)
+            if state == "FAILED":
+                sys.exit(1)
+            images[lang] = image["id"]
+        # A page has one header, so the old one goes first.
+        for old in res["data"]:
+            must(call("DELETE", f"/v1/appAssetLibraryPlacements/{old['id']}"))
+        must(call("POST", "/v1/appAssetLibraryPlacements", {"data": {"type": "appAssetLibraryPlacements",
+            "attributes": {"placementType": "PRODUCT_PAGE_HEADER_ASSET"}, "relationships": {
+                "image": {"data": {"type": "appAssetLibraryImages", "id": images[lang]}},
+                "appStoreVersionLocalization": {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"]}}}}}))
+        print("replaced header", locale, names, "->", name)
+
+
 def submit():
     v = target() or sys.exit("version not found, run release-prepare first")
     if not call("GET", f"/v1/appStoreVersions/{v['id']}/build").get("data"):
@@ -182,4 +225,5 @@ def submit():
 
 
 if __name__ == "__main__":
-    {"release-report": report, "release-prepare": prepare, "release-submit": submit}[sys.argv[1]]()
+    {"release-report": report, "release-prepare": prepare, "release-headers": headers,
+     "release-submit": submit}[sys.argv[1]]()
