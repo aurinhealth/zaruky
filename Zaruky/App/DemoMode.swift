@@ -6,9 +6,14 @@ import UIKit
 /// `-demo` opens an in-memory store with sample receipts (nothing touches iCloud or
 /// notifications), `-demoScreen detail|paywall|form|scan|saved|reminder|folder|settings|viewer|empty` opens that screen,
 /// and `-demoNoPrices` hides product prices in demo screenshots (Guideline 2.3.7 backup).
+/// For the UI tests, `-demoSlowRead` gives time to touch the form while the receipt is being read,
+/// `-demoFailSave` makes saving fail and `-demoPrompts` allows the reminder question.
 enum DemoMode {
     static let isOn = ProcessInfo.processInfo.arguments.contains("-demo")
     static let hidePrices = isOn && ProcessInfo.processInfo.arguments.contains("-demoNoPrices")
+    static let readsSlowly = isOn && ProcessInfo.processInfo.arguments.contains("-demoSlowRead")
+    static let failsSave = isOn && ProcessInfo.processInfo.arguments.contains("-demoFailSave")
+    static let asksReminders = isOn && ProcessInfo.processInfo.arguments.contains("-demoPrompts")
 
     static var screen: String? {
         let args = ProcessInfo.processInfo.arguments
@@ -181,6 +186,8 @@ enum DemoMode {
         draft.storeName = demo.stores[0]
         draft.purchaseDate = Calendar.current.date(byAdding: .day, value: -1, to: Date())
         draft.price = hidePrices ? nil : (demo.rate == 1 ? 10_990 : (10_990 / demo.rate).rounded() - 0.01)
+        draft.currencyCode = demo.currency
+        draft.serialNumber = "H4KXP2Q9LM"
         draft.warrantyMonths = 24
         return draft
     }

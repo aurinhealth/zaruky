@@ -5,14 +5,14 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: report, delete, submit or marketing-url
+        description: report, delete, submit, marketing-url, release-report, release-prepare, release-headers or release-submit
         required: true
         default: report
 
 jobs:
   asc:
-    runs-on: xcode-27
-    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Run
@@ -25,5 +25,8 @@ jobs:
           printf '%s\n' "$ASC_KEY_P8" > "$KEY"
           grep -q "BEGIN PRIVATE KEY" "$KEY" || printf '%s' "$ASC_KEY_P8" | base64 --decode > "$KEY"
           export ASC_KEY_PATH="$KEY"
-          python3 .github/scripts/asc_review.py "${{ inputs.mode }}"
+          case "${{ inputs.mode }}" in
+            release-*) python3 .github/scripts/asc_release.py "${{ inputs.mode }}" ;;
+            *) python3 .github/scripts/asc_review.py "${{ inputs.mode }}" ;;
+          esac
           rm -f "$KEY"

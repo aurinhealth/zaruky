@@ -244,15 +244,16 @@ struct PurchaseListView: View {
                         onRename: { startRename($0) },
                         onDelete: { folderToDelete = $0 }
                     )
-                    .padding(.horizontal, -Theme.pagePadding)
 
                     if filter == .all && !isSearching && !shown.isEmpty {
                         SummaryCard(purchases: shown)
                             .padding(.bottom, showsFreeLimit ? 0 : 8)
+                            .padding(.horizontal, Theme.pagePadding)
                         // Up top, so it isn't hidden under the bottom bar when the list is short.
                         if showsFreeLimit {
                             FreeLimitCard(used: shown.count) { showPaywall = true }
                                 .padding(.bottom, 8)
+                                .padding(.horizontal, Theme.pagePadding)
                         }
                     }
 
@@ -260,6 +261,7 @@ struct PurchaseListView: View {
                         let items = self.items(with: status)
                         if !items.isEmpty {
                             sectionHeader(status, count: items.count)
+                                .padding(.horizontal, Theme.pagePadding)
                             if status != .expired || showExpired || isSearching {
                                 ForEach(items) { purchase in
                                     NavigationLink(value: purchase) {
@@ -273,6 +275,8 @@ struct PurchaseListView: View {
                                             .opacity(purchase.id == arrivedID ? 1 : 0)
                                             .allowsHitTesting(false)
                                     }
+                                    // Rows span the full width: scrolling to a narrower one would also shift the list sideways.
+                                    .padding(.horizontal, Theme.pagePadding)
                                     .transition(purchase.id == arrivedID && !reduceMotion ? Self.arrival : .opacity)
                                 }
                             }
@@ -282,12 +286,13 @@ struct PurchaseListView: View {
                     if filtered.isEmpty {
                         emptyFilterState
                             .padding(.top, 40)
+                            .padding(.horizontal, Theme.pagePadding)
                     }
 
                     SyncStatusFooter()
                         .padding(.top, 8)
+                        .padding(.horizontal, Theme.pagePadding)
                 }
-                .padding(.horizontal, Theme.pagePadding)
                 // Keeps the last card clear of the search and scan bar.
                 .padding(.bottom, 96)
                 .animation(.snappy, value: filter)
@@ -517,7 +522,7 @@ struct PurchaseListView: View {
     /// Asks about reminders once the first receipt is saved, instead of at first launch:
     /// by then it's clear what they're for, and iOS only shows its own prompt once.
     private func offerReminders() async {
-        guard !DemoMode.isOn, reminderExample != nil, AppSettings.remindersOn,
+        guard !DemoMode.isOn || DemoMode.asksReminders, reminderExample != nil, AppSettings.remindersOn,
               await NotificationService.notAskedYet() else { return }
         // After the new card has landed.
         try? await Task.sleep(for: .milliseconds(1500))
