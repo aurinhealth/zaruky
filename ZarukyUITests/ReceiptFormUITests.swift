@@ -94,5 +94,9 @@ final class ReceiptFormUITests: XCTestCase {
         let total = app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS '109' AND label CONTAINS '940'")).firstMatch
         XCTAssertTrue(total.waitForExistence(timeout: 10))
         snapshot("saved")
+        // Bringing the new card into view must not shift the list sideways.
+        let card = app.buttons.containing(NSPredicate(format: "label CONTAINS 'iPhone 16 Pro'")).firstMatch
+        XCTAssertTrue(card.exists)
+        XCTAssertEqual(card.frame.minX, app.frame.width - card.frame.maxX, accuracy: 1)
     }
 }
