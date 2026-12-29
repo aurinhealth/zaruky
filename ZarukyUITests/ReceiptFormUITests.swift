@@ -99,4 +99,18 @@ final class ReceiptFormUITests: XCTestCase {
         XCTAssertTrue(card.exists)
         XCTAssertEqual(card.frame.minX, app.frame.width - card.frame.maxX, accuracy: 1)
     }
+
+    func testPriceWithThousandsSeparatorIsSavedWhole() {
+        launch("-demoScreen", "scan")
+        XCTAssertTrue(readingDone.waitForExistence(timeout: 60))
+        let price = app.textFields["Cena"]
+        price.tap()
+        price.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "1,250")
+        XCTAssertEqual(price.value as? String, "1,250")
+        saveButton.tap()
+        XCTAssertTrue(form.waitForNonExistence(timeout: 10))
+        // 98 950 Kč of samples and the new 1 250 Kč.
+        let total = app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS '100' AND label CONTAINS '200'")).firstMatch
+        XCTAssertTrue(total.waitForExistence(timeout: 10))
+    }
 }

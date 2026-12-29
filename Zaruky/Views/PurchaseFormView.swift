@@ -317,17 +317,34 @@ struct PurchaseFormView: View {
             .overlay(Theme.brand.opacity(filledField == field ? 0.16 : 0))
     }
 
-    /// "1290" for whole amounts, otherwise "1290,50" or "1290.50" depending on the language.
+    /// "1290" for whole amounts, otherwise "1290,50" or "1290.50", the same separator as on the keyboard,
+    /// which follows the phone's region, not the app's language.
     private static func priceText(_ value: Double) -> String {
         let text = value.rounded() == value ? String(format: "%.0f", value) : String(format: "%.2f", value)
-        return L10n.locale.decimalSeparator == "," ? text.replacingOccurrences(of: ".", with: ",") : text
+        return Locale.current.decimalSeparator == "," ? text.replacingOccurrences(of: ".", with: ",") : text
     }
 
-    private var parsedPrice: Double? {
-        let cleaned = priceText
-            .replacingOccurrences(of: " ", with: "")
-            .replacingOccurrences(of: ",", with: ".")
-        return Double(cleaned)
+    private var parsedPrice: Double? { Self.price(from: priceText) }
+
+    /// Reads typed and pasted amounts: "1290,5", "1,250", "1.250,50", "1 250.50".
+    static func price(from text: String) -> Double? {
+        let digits = text.filter { !$0.isWhitespace }
+        let parts = digits.split(omittingEmptySubsequences: false) { $0 == "," || $0 == "." }.map(String.init)
+        let separators = digits.filter { $0 == "," || $0 == "." }
+        guard parts.count > 1 else { return Double(digits) }
+
+        func isGrouped(_ groups: [String]) -> Bool {
+            guard let first = groups.first, first != "0", (1...3).contains(first.count) else { return false }
+            return groups.dropFirst().allSatisfy { $0.count == 3 }
+        }
+        // Only thousands: prices have no three-digit decimals.
+        if isGrouped(parts), Set(separators).count == 1 { return Double(parts.joined()) }
+        let whole = Array(parts.dropLast())
+        if whole.count > 1 {
+            // Thousands and a different decimal separator after them.
+            guard isGrouped(whole), Set(separators.dropLast()).count == 1, separators.first != separators.last else { return nil }
+        }
+        return Double(whole.joined() + "." + parts[parts.count - 1])
     }
 
     private var cleanSerial: String {
