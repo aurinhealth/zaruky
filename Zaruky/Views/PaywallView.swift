@@ -124,6 +124,7 @@ struct PaywallView: View {
                         .padding(.vertical, 6)
                 }
                 .buttonStyle(.glassProminent)
+                .tint(Theme.brandFill)
                 .controlSize(.large)
             } else {
                 if store.loadFailed && !DemoMode.isOn {
@@ -159,6 +160,7 @@ struct PaywallView: View {
                     .padding(.vertical, 6)
                 }
                 .buttonStyle(.glassProminent)
+                .tint(Theme.brandFill)
                 .controlSize(.large)
                 .disabled(store.isPurchasing || store.isLoading)
 

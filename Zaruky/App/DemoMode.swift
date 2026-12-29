@@ -4,7 +4,7 @@ import UIKit
 
 /// Launch arguments used by CI to take App Store style screenshots in the simulator:
 /// `-demo` opens an in-memory store with sample receipts (nothing touches iCloud or
-/// notifications), `-demoScreen detail|paywall|form|scan|folder|settings|viewer|empty` opens that screen,
+/// notifications), `-demoScreen detail|paywall|form|scan|saved|reminder|folder|settings|viewer|empty` opens that screen,
 /// and `-demoNoPrices` hides product prices in demo screenshots (Guideline 2.3.7 backup).
 enum DemoMode {
     static let isOn = ProcessInfo.processInfo.arguments.contains("-demo")

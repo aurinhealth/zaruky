@@ -81,7 +81,7 @@ struct SettingsView: View {
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(.white, store.isUnlocked ? Theme.amber : .white)
                     .frame(width: 48, height: 48)
-                    .background((store.isUnlocked ? Theme.brand : Theme.amber).gradient,
+                    .background((store.isUnlocked ? Theme.brandFill : Theme.amber).gradient,
                                 in: .rect(cornerRadius: Theme.tileRadius, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(store.isUnlocked ? L("Odemčeno navždy", "Unlocked forever", "Für immer freigeschaltet") : L("Verze zdarma", "Free version", "Gratisversion"))
@@ -108,7 +108,7 @@ struct SettingsView: View {
                         Text(L("Odemknout neomezeně účtenek", "Unlock unlimited receipts", "Unbegrenzt viele Belege freischalten"))
                             .fontWeight(.semibold)
                     } icon: {
-                        SettingsIcon(symbol: "infinity", color: Theme.brand)
+                        SettingsIcon(symbol: "infinity", color: Theme.brandFill)
                     }
                 }
             }
@@ -235,7 +235,7 @@ struct SettingsView: View {
                 Label {
                     Text(L("Délka záruky", "Warranty length", "Garantiedauer"))
                 } icon: {
-                    SettingsIcon(symbol: "shield.lefthalf.filled", color: Theme.brand)
+                    SettingsIcon(symbol: "shield.lefthalf.filled", color: Theme.brandFill)
                 }
             }
 

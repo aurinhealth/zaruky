@@ -11,6 +11,14 @@ on:
         description: Hide product prices in demo screenshots (Guideline 2.3.7 backup)
         type: boolean
         default: false
+      runner:
+        description: Runner label (use xcode-27 when GitHub has no free macos-26)
+        type: string
+        default: macos-26
+      langs:
+        description: App languages to capture
+        type: string
+        default: cs en de sk pl fr es it pt nl
 
 permissions:
   contents: write
@@ -21,14 +29,17 @@ concurrency:
 
 jobs:
   screenshots:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 26
+      # Xcode 26 where there is one, otherwise the newest stable Xcode on the runner.
+      - name: Select Xcode
         run: |
-          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          stable() { ls -d /Applications/Xcode_$1*.app 2>/dev/null | grep -vi -e beta -e release_candidate -e _rc | sort -V | tail -1; }
+          XCODE=$(stable 26)
+          [ -n "$XCODE" ] || XCODE=$(stable "")
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
@@ -49,11 +60,11 @@ jobs:
                   n = d["name"]
                   if n.startswith("iPhone") and "Pro" in n and "Max" not in n:
                       best = d["udid"]
+          # No iOS 26 here: any other iOS, but still a regular iPhone Pro (foldables have two displays).
           if not best:
-              for runtime, devs in data.items():
-                  if "iOS" in runtime:
-                      for d in devs:
-                          if d["name"].startswith("iPhone"): best = d["udid"]
+              phones = [d for r, devs in data.items() if "iOS" in r for d in devs if d["name"].startswith("iPhone")]
+              pros = [d for d in phones if "Pro" in d["name"] and "Max" not in d["name"]]
+              best = (pros or phones)[-1]["udid"]
           print(best)')
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl list devices | grep "$UDID"
@@ -86,12 +97,13 @@ jobs:
           }
           EXTRA_ARGS=""
           if [ "${{ inputs.no_prices }}" = "true" ]; then EXTRA_ARGS="-demoNoPrices"; fi
-          for lang in cs en de sk pl fr es it pt nl; do
-            for screen in list detail scan folder form paywall settings viewer empty; do
+          for lang in ${{ inputs.langs || 'cs en de sk pl fr es it pt nl' }}; do
+            for screen in list detail scan reminder folder form paywall settings viewer empty; do
               xcrun simctl terminate "$UDID" cz.zaruky.app 2>/dev/null || true
               xcrun simctl launch "$UDID" cz.zaruky.app -demo $EXTRA_ARGS -demoScreen "$screen" \
                 -AppleLanguages "($lang)" -AppleLocale "$(locale_for $lang)"
-              sleep 6
+              # The form needs longer: the receipt is read and filled in first.
+              if [ "$screen" = scan ]; then sleep 11; else sleep 6; fi
               xcrun simctl io "$UDID" screenshot "shots/${lang}-${screen}.png"
             done
             xcrun simctl ui "$UDID" appearance dark
@@ -102,6 +114,24 @@ jobs:
             xcrun simctl ui "$UDID" appearance light
           done
           ls -la shots
+
+      # Motion can't be judged from a still, so the animated moments are recorded too (Czech only).
+      - name: Record animations
+        run: |
+          EXTRA_ARGS=""
+          if [ "${{ inputs.no_prices }}" = "true" ]; then EXTRA_ARGS="-demoNoPrices"; fi
+          for screen in empty scan saved reminder; do
+            xcrun simctl terminate "$UDID" cz.zaruky.app 2>/dev/null || true
+            xcrun simctl io "$UDID" recordVideo --codec=h264 --force "shots/cs-$screen.mp4" &
+            REC=$!
+            sleep 2
+            xcrun simctl launch "$UDID" cz.zaruky.app -demo $EXTRA_ARGS -demoScreen "$screen" \
+              -AppleLanguages "(cs)" -AppleLocale cs_CZ
+            sleep 13
+            kill -INT $REC
+            wait $REC || true
+          done
+          ls -la shots/*.mp4
 
       - uses: actions/upload-artifact@v4
         with:
@@ -123,7 +153,7 @@ jobs:
           git config http.extraheader "$(git -C "$GITHUB_WORKSPACE" config --get http.https://github.com/.extraheader)"
           if git fetch -q origin screenshots; then git checkout -q -b screenshots FETCH_HEAD; else git checkout -q --orphan screenshots; fi
           rm -rf "$DIR" && mkdir -p "$DIR"
-          cp "$GITHUB_WORKSPACE"/shots/*.png "$DIR/"
+          cp "$GITHUB_WORKSPACE"/shots/*.png "$GITHUB_WORKSPACE"/shots/*.mp4 "$DIR/"
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898299+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "Screenshots for $BRANCH (${GITHUB_SHA::7})" || exit 0
