@@ -104,7 +104,8 @@ final class ReceiptFormUITests: XCTestCase {
         launch("-demoScreen", "scan")
         XCTAssertTrue(readingDone.waitForExistence(timeout: 60))
         let price = app.textFields["Cena"]
-        price.tap()
+        // The price is aligned right: tap behind its last digit, so that deleting clears it.
+        price.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
         price.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "1,250")
         XCTAssertEqual(price.value as? String, "1,250")
         saveButton.tap()
